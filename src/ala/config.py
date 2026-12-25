@@ -65,12 +65,6 @@ class SecurityConfig(BaseModel):
     signup_expire_days: int = 14               # undecided requests are deleted
     allow_private_webhooks: bool = False
     sign_alerts: bool = True
-    # Offline licence verification (see security/license.py). Off by default so source and test runs are
-    # never gated; shipped builds (packaging/) turn enforcement on and bundle the vendor public key.
-    license_file: str | None = None           # defaults to {data_dir}/license/license.lic
-    license_keys: list[str] = Field(default_factory=list)   # extra vendor public keys (PEM), beyond the bundled one
-    license_enforcement: bool = False         # gate enterprise features and tenant limits on a valid licence
-    require_license: bool = False             # refuse to start at all without a valid licence
 
 
 class PipelineConfig(BaseModel):

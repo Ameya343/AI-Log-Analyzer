@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "ai-log-analyzer"
 version = "1.0.0"
 description = "ALA: explainable, MITRE ATT&CK-aware log, network and IDS analysis engine for Splunk, Wazuh and Elastic"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
   "pydantic>=2.6,<3",

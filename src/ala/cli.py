@@ -364,10 +364,6 @@ def cmd_tenant_create(args: argparse.Namespace) -> int:
     ctx = _ctx(args)
     if ctx.store.get_tenant(args.id):
         raise SystemExit(f"tenant {args.id} already exists")
-    try:
-        ctx.check_new_tenant()
-    except Exception as exc:                      # LicenseError: at the organisation limit for this edition
-        raise SystemExit(str(exc)) from exc
     row = ctx.store.create_tenant(args.id, args.name or args.id)
     ctx.audit.record(None, "cli", "tenant.created", args.id, {"name": row["name"]})
     _print(row)
@@ -724,83 +720,6 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return 0 if res.get("valid") else 2
 
 
-def cmd_license(args: argparse.Namespace) -> int:
-    from pathlib import Path as _Path
-
-    from .security import license as L
-    action = args.action
-
-    if action == "keygen":                        # vendor: make a signing keypair
-        priv, pub = L.new_vendor_key()
-        out = _Path(args.out or "vendor-keys")
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "vendor-private.key").write_text(priv, encoding="utf-8")
-        (out / "vendor-public.pem").write_text(pub, encoding="utf-8")
-        _print({"key_id": L.key_id(L.load_public_key(pub)),
-                "private_key": str(out / "vendor-private.key"), "public_key": str(out / "vendor-public.pem"),
-                "next": "Keep the private key secret and offline. Ship the public key in "
-                        "src/ala/data/license/vendor_pubkeys.json (or security.license_keys)."})
-        return 0
-
-    if action == "issue":                         # vendor: sign a licence with the private key
-        if not args.key or not args.licensee:
-            raise SystemExit("license issue needs --key <vendor-private.key> and --licensee <name>")
-        priv = _Path(args.key).read_text(encoding="utf-8")
-        try:
-            doc = L.issue_license(args.licensee, edition=args.edition,
-                                  days=None if args.days == 0 else args.days,
-                                  features=args.feature or None, max_tenants=args.max_tenants,
-                                  host_ids=args.host_id or None, notes=args.notes or "")
-            signed = L.sign_license(doc, priv)
-        except L.LicenseError as exc:
-            raise SystemExit(str(exc)) from exc
-        text = json.dumps(signed, indent=2, ensure_ascii=False) + "\n"
-        if args.out:
-            _Path(args.out).write_text(text, encoding="utf-8")
-            _print({"written": args.out, "license_id": signed["license_id"], "edition": signed["edition"],
-                    "expires": signed.get("expires", "never")})
-        else:
-            print(text)
-        return 0
-
-    settings = _settings(args)                    # runtime-side actions
-    data_dir = _Path(settings.data_dir)
-    if action == "fingerprint":
-        print(L.machine_fingerprint(data_dir))
-        return 0
-
-    keys = L.vendor_keys(settings.security.license_keys)
-    if action in ("verify", "install"):
-        if not args.path:
-            raise SystemExit(f"license {action} needs a path to the licence file")
-        try:
-            doc = L.read_license_file(args.path)
-            lic = L.License.parse(doc, keys)
-        except (L.LicenseError, OSError) as exc:
-            raise SystemExit(f"invalid licence: {exc}") from exc
-        fp = L.machine_fingerprint(data_dir)
-        info = {"license_id": lic.license_id, "licensee": lic.licensee, "edition": lic.edition,
-                "issued": lic.issued.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "expires": lic.expires.strftime("%Y-%m-%dT%H:%M:%SZ") if lic.expires else None,
-                "features": sorted(lic.features), "max_tenants": lic.max_tenants, "host_ids": list(lic.host_ids),
-                "key_id": lic.key_id, "machine_fingerprint": fp, "bound_to_this_machine": lic.bound_ok(fp)}
-        if action == "verify":
-            _print(info)
-            return 0
-        dest = data_dir / "license" / "license.lic"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        _print({"installed": str(dest), **info})
-        return 0
-
-    # show: what an enforcing build would see with the current configuration
-    mgr = L.LicenseManager(data_dir=data_dir, enforced=settings.security.license_enforcement,
-                           require=settings.security.require_license, license_path=settings.security.license_file,
-                           extra_keys=settings.security.license_keys, development=settings.environment == "dev")
-    _print(mgr.status().as_dict())
-    return 0
-
-
 # --------------------------------------------------------------------------- parser
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="ala", description="AI Log Analyzer: explainable, ATT&CK-aware log analysis")
@@ -945,20 +864,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--tenant", help="tenant chain (default: platform chain)")
     s.set_defaults(func=cmd_audit)
 
-    s = sub.add_parser("license", help="show, verify or install a licence; vendor: make a key and issue licences")
-    s.add_argument("action", choices=["show", "fingerprint", "verify", "install", "keygen", "issue"])
-    s.add_argument("path", nargs="?", help="licence file (verify, install)")
-    s.add_argument("--out", help="output path: a directory for keygen, a file for issue")
-    s.add_argument("--key", help="vendor private key PEM file (issue)")
-    s.add_argument("--licensee", help="who the licence is for (issue)")
-    s.add_argument("--edition", choices=["community", "trial", "enterprise", "oem"], default="enterprise")
-    s.add_argument("--days", type=int, default=365, help="validity in days; 0 = perpetual (issue)")
-    s.add_argument("--feature", action="append", help="grant a feature, repeatable; default: the edition's set")
-    s.add_argument("--max-tenants", type=int, dest="max_tenants", help="organisation limit; 0 = unlimited (issue)")
-    s.add_argument("--host-id", action="append", dest="host_id",
-                   help="bind to a machine fingerprint, repeatable (issue)")
-    s.add_argument("--notes", default="", help="free text stored in the licence (issue)")
-    s.set_defaults(func=cmd_license)
     return p
 
 

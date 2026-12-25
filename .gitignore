@@ -9,7 +9,7 @@ htmlcov/
 build/
 dist/
 demo-data/
-# never publish these: the key that signs licences, the secrets of the Docker set-ups, licences, local settings
+# never publish these: private keys (ALA's master key too), the secrets of the Docker set-ups, local settings
 *.key
 secrets/
 *.lic

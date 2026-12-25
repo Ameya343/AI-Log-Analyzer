@@ -43,15 +43,14 @@ Write-Host "running PyInstaller..."
 Assert-Success "PyInstaller"
 if (-not (Test-Path "$root\dist\ala\ala.exe")) { throw "PyInstaller did not produce dist\ala\ala.exe" }
 
-# place the release config next to the binary so a fresh install enforces licensing
+# place the release config next to the binary, as an example
 Copy-Item "packaging\common\ala.release.yaml" "$root\dist\ala\ala.example.yaml" -Force
 
 Write-Host "smoke-testing the frozen binary..."
 & "$root\dist\ala\ala.exe" --version
 Assert-Success "ala --version"
-& "$root\dist\ala\ala.exe" --data-dir "$env:TEMP\ala-smoke" license fingerprint | Out-Null
-Assert-Success "ala license fingerprint"
-Remove-Item -Recurse -Force "$env:TEMP\ala-smoke" -ErrorAction SilentlyContinue
+& "$root\dist\ala\ala.exe" keygen | Out-Null
+Assert-Success "ala keygen"
 Write-Host "  CLI runs."
 
 # start the server from the frozen binary and confirm it answers - this exercises the whole import

@@ -1,9 +1,8 @@
 # Packaging ALA
 
-Build standalone installers that ship **compiled bytecode, not source**, with the licence public key
-baked in. Each OS has its own folder; all of them drive the one shared PyInstaller spec
-(`pyi/ala.spec`) and the release config (`common/ala.release.yaml`, which turns licence enforcement on).
-The Windows installer has its own copy of that config, `windows/ala.yaml`; see below.
+Build standalone installers that need no Python on the target computer. Each OS has its own folder; all of them
+drive the one shared PyInstaller spec (`pyi/ala.spec`) and the release config (`common/ala.release.yaml`). The Windows
+installer has its own copy of that config, `windows/ala.yaml`; see below.
 
 | Target | Build command | Produces | Needs |
 |---|---|---|---|
@@ -21,16 +20,16 @@ This repository was developed on Windows. To be honest about it:
 
 | Artifact | Built here | Smoke-tested here |
 |---|---|---|
-| Windows `ala.exe` (one-folder) | yes | yes - `--version`, `license fingerprint`, `license show`, `serve` health check |
+| Windows `ala.exe` (one-folder) | yes | yes - `--version`, `keygen`, `serve` health check |
 | Windows `ALA-Setup-<ver>.exe` | yes, with Inno Setup 6.7.3 (53 MB) | yes, on Windows 11 without administrator rights: installed, started from its Start menu entry, first administrator created and signed in with a real browser, installed again over itself (settings and key kept), uninstalled (data kept) |
 | macOS `.app` / `.dmg` | **no** - needs a Mac | no |
 | Linux `.AppImage` / `.deb` | **no** - needs Linux + the packaging tools | no |
 | Docker image | yes, with the `postgres` extra (Docker Desktop) | yes - `deploy/docker-compose.yml` as documented: read-only root filesystem, no capabilities, uid 10001. It read 26,848 recorded log lines and raised the expected alerts |
-| Release Compose file (licence enforcement on) | the same image | yes - healthy after 5 seconds, community edition without a licence, a valid licence installs, a changed one is refused |
+| Release Compose file | the same image | yes - healthy after 5 seconds. That image still had the licence check that has since been removed; the image has not been rebuilt since |
 
 The macOS and Linux tooling is written and reviewed but **not run** here. Build each on its own
 OS (or in CI) before relying on it. `tests/test_packaging.py` checks that every script and spec is
-present and internally consistent (entry point, data globs, version string, licence config), which is
+present and internally consistent (entry point, data globs, version string, release config), which is
 what *can* be verified cross-platform.
 
 ## The Windows installer
@@ -67,24 +66,8 @@ build never touches your private certs:
   then notarize the `.dmg` with `xcrun notarytool submit ... --wait` and `xcrun stapler staple`.
 - **Linux:** sign the `.deb` with `dpkg-sig`, or publish a signed `Release` in your apt repo.
 
-## Licensing in a shipped build
+## Licence
 
-The build bundles the vendor **public** key (`src/ala/data/license/vendor_pubkeys.json`) and ships
-`common/ala.release.yaml` (on Windows `windows/ala.yaml`), which sets `security.license_enforcement: true`. A fresh install therefore
-runs in the limited **community** edition until someone installs a signed licence:
-
-```
-ala license install path\to\your.lic      # verifies the signature, then stores it
-ala license show                           # edition, features, machine fingerprint
-```
-
-Issue licences from the vendor side (keep the private key offline - see `license/README.md`):
-
-```
-ala license keygen --out vendor-keys                       # once: make a signing keypair
-ala license issue --key vendor-keys/vendor-private.key \
-    --licensee "Acme SOC" --edition enterprise --days 365 --out acme.lic
-```
-
-The private key **never** goes into `src/` or any build, so a customer who has the binary cannot forge
-a licence. See `docs/licensing.md` for the full model.
+ALA is under the [MIT licence](../LICENSE), which asks that its text stays with every copy. The PyInstaller spec and
+the Docker image therefore include the `LICENSE` file. See [docs/licensing.md](../docs/licensing.md) for the bundled
+parts that keep their own terms.

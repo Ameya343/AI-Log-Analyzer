@@ -31,7 +31,7 @@ cp packaging/common/ala.release.yaml "$root/dist/ala/ala.example.yaml"
 
 echo "smoke-testing the frozen binary..."
 "$root/dist/ala/ala" --version
-"$root/dist/ala/ala" --data-dir "$(mktemp -d)" license fingerprint >/dev/null
+"$root/dist/ala/ala" keygen >/dev/null
 echo "  CLI runs."
 packaging/common/serve_smoke.sh "$root/dist/ala/ala"   # start the server and hit /api/v1/health
 
@@ -52,8 +52,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: ALA <noreply@example.com>
 Description: AI Log Analyzer - explainable, ATT&CK-aware log, network and IDS analysis
- Offline, self-hosted detection engine with a web console, SIEM integration and
- signed-licence enforcement.
+ Offline, self-hosted detection engine with a web console and SIEM integration.
 EOF
   cat > "$pkg/DEBIAN/conffiles" <<EOF
 /etc/ala/ala.yaml

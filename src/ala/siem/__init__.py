@@ -204,7 +204,6 @@ class SiemManager:
               before: dict[str, dict | None] | None = None, unchanged: Iterable[str] = ()) -> dict[str, Any]:
         """Writes all or nothing. ``before``: what the user was shown; refuses when that is no longer true.
         ``unchanged``: objects that are in use as they are, so that nobody else removes them."""
-        self.ctx.license.require_feature("siem", "deploying rules and alerts to a SIEM")
         row, a, lock = self.adapter(tenant, row_id)
         with lock:
             write = {k: v for k, v in write.items() if v is not None or not self._still_needed(tenant, row, k, write)}

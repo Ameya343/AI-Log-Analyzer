@@ -138,7 +138,7 @@ Login data has its own keys, derived from the same master key for the whole inst
 X25519 key pair, the name index key, and the AES-256-SIV and AES-256-GCM keys described under
 [Login data](#login-data).
 
-Encrypted values, signatures and licences are accepted only exactly as they were written. A change that Base64 itself
+Encrypted values and signatures are accepted only exactly as they were written. A change that Base64 itself
 would ignore, such as the unused bits of the last character, is refused too.
 
 Rotating the master key means re-encrypting accounts and fields and re-signing models. There is no
@@ -241,7 +241,7 @@ each fix. The issues found by the generated test suites are listed separately be
 | **One crafted log line could freeze the server.** The old filter took 6 seconds for 60,000 characters, and the time grew with the square of the length. ALA accepts lines of a million | Every pattern reads a limited stretch. 200,000 characters take about 0.2 seconds | `test_redact.py` |
 | The same filter hid ordinary words: the alert "Password spray" reached the model as "Password \*\*\*" | Ordinary words stay. The names of all shipped rules and techniques are checked | `test_redact.py` |
 | The Go agent and the Rust shipper masked with a smaller filter of their own. With `redact` switched on, 67 of 81 such command lines still left the computer with a readable password | Both have ALA's rules now. The tests compare what they send with ALA's own result, for 2,326 lines | `test_clients_e2e.py`, `test_fastpath_diff.py` |
-| Signed and encrypted texts were still accepted with some other last characters, because decoders ignore unused bits. The content could not be changed this way | Only the exact text is accepted | `test_security.py`, `test_license.py`, `test_accounts.py` |
+| Signed and encrypted texts were still accepted with some other last characters, because decoders ignore unused bits. The content could not be changed this way | Only the exact text is accepted | `test_security.py`, `test_accounts.py` |
 | A small language model could repeat itself until it was cut off, and after minutes the analyst got an unclear error | Every list and text in an answer has a limit. An answer that still does not end is explained | `test_llm.py` |
 
 ### Found by the generated test suites

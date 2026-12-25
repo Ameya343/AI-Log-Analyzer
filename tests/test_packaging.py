@@ -2,13 +2,13 @@
 
 These run on any OS (they do not build anything): they prove the PyInstaller spec, the per-OS build
 scripts, the installer script and the release config agree with each other and with the project - the
-entry point exists, the bundled data globs match pyproject's package-data, the licence public key ships
-while the private key does not, and the release config actually turns enforcement on and still validates
-as Settings. The Windows .exe itself is built and smoke-tested separately (see packaging/README.md)."""
+entry point exists, the bundled data globs match pyproject's package-data, the MIT licence travels with
+every build, no private key does, and the release config validates as Settings. The Windows .exe itself is built and smoke-tested separately (see packaging/README.md)."""
 from __future__ import annotations
 
 import json
 import re
+import tomllib
 import uuid
 from pathlib import Path
 
@@ -29,7 +29,7 @@ def read(p: Path) -> str:
     "windows/build.ps1", "windows/ala.iss", "windows/ala.yaml",
     "macos/build.sh",
     "linux/build.sh", "linux/ala.service", "linux/ala.desktop",
-    "docker/compose.yaml", "license/README.md",
+    "docker/compose.yaml",
 ])
 def test_packaging_file_present(rel):
     assert (PKG / rel).is_file(), f"missing packaging file: {rel}"
@@ -52,7 +52,7 @@ def test_spec_uses_entry_and_collects_package():
 
 def test_spec_data_globs_match_pyproject_package_data():
     """Every data glob the wheel ships must also be collected into the frozen build, or a packaged
-    install would be missing rules / UI / the licence key."""
+    install would be missing rules / UI."""
     spec = read(PKG / "pyi" / "ala.spec")
     pyproject = read(ROOT / "pyproject.toml")
     line = next(l for l in pyproject.splitlines() if l.strip().startswith("ala = ["))
@@ -73,7 +73,7 @@ def test_build_scripts_reference_spec_and_release_config(script):
     src = read(PKG / script)
     assert "packaging/pyi/ala.spec" in src or "packaging\\pyi\\ala.spec" in src
     assert "ala.release.yaml" in src
-    assert "license fingerprint" in src          # every build smoke-tests the frozen binary
+    assert ' keygen ' in src                      # every build smoke-tests the frozen binary
 
 
 def test_posix_scripts_are_strict_bash():
@@ -124,7 +124,7 @@ def test_windows_configuration_is_the_release_one_and_starts_without_preparation
     (tmp_path / "ala.yaml").write_text(text, encoding="utf-8")
     ctx = AppContext(load_settings(str(tmp_path / "ala.yaml"), environ={}))
     try:
-        assert ctx.settings.environment == "prod" and ctx.license.enforced
+        assert ctx.settings.environment == "prod"
         assert (tmp_path / "var" / "master.key").is_file()
     finally:
         ctx.close()
@@ -139,9 +139,9 @@ def test_windows_build_script_asks_the_server_over_http_and_notices_failures():
 
 
 # --------------------------------------------------------------------------- release config
-def test_release_config_enables_enforcement():
+def test_release_config_is_for_production_and_has_no_licence_check():
     cfg = yaml.safe_load(read(PKG / "common" / "ala.release.yaml"))
-    assert cfg["security"]["license_enforcement"] is True
+    assert not [k for k in cfg["security"] if "licen" in k]
     assert cfg["environment"] == "prod"
 
 
@@ -149,7 +149,7 @@ def test_release_config_validates_as_settings():
     from ala.config import Settings
     cfg = yaml.safe_load(read(PKG / "common" / "ala.release.yaml"))
     s = Settings.model_validate(cfg)
-    assert s.security.license_enforcement and s.security.require_license is False
+    assert s.security.cookie_secure and s.security.allow_generated_key is False
 
 
 def test_release_config_has_no_inline_secrets():
@@ -161,7 +161,7 @@ def test_release_config_has_no_inline_secrets():
 
 
 # --------------------------------------------------------------------------- Docker
-def test_docker_compose_builds_root_dockerfile_with_enforcement():
+def test_docker_compose_builds_root_dockerfile_with_the_release_config():
     comp = yaml.safe_load(read(PKG / "docker" / "compose.yaml"))
     svc = comp["services"]["ala"]
     assert svc["build"]["dockerfile"] == "Dockerfile"
@@ -169,15 +169,51 @@ def test_docker_compose_builds_root_dockerfile_with_enforcement():
     assert (ROOT / "Dockerfile").is_file()
 
 
-# --------------------------------------------------------------------------- licence key placement
-def test_vendor_public_key_ships_in_package():
-    p = ROOT / "src" / "ala" / "data" / "license" / "vendor_pubkeys.json"
-    assert p.is_file()
-    data = json.loads(read(p))
-    assert data["keys"] and all("pem" in k and "PUBLIC KEY" in k["pem"] for k in data["keys"])
-    assert all("PRIVATE" not in k["pem"] for k in data["keys"])
+# --------------------------------------------------------------------------- free software
+def test_mit_licence_is_stated_the_same_everywhere_and_travels_with_every_build():
+    text = read(ROOT / "LICENSE")
+    assert text.startswith("MIT License\n\nCopyright (c) ") and "WITHOUT WARRANTY OF ANY KIND" in text
+    project = tomllib.loads(read(ROOT / "pyproject.toml"))["project"]
+    assert project["license"] == "MIT" and project["license-files"] == ["LICENSE"]
+    assert tomllib.loads(read(ROOT / "clients" / "rust" / "ala-fastpath" / "Cargo.toml"))["package"]["license"] == "MIT"
+    assert '(os.path.join(_ROOT, "LICENSE"), ".")' in read(PKG / "pyi" / "ala.spec")
+    assert re.search(r"^COPY .*\bLICENSE\b", read(ROOT / "Dockerfile"), re.M)
 
 
+def test_readme_names_the_licence_and_the_parts_made_by_others():
+    readme = read(ROOT / "README.md")
+    assert "[MIT licence](LICENSE)" in readme and "Detection\n  Rule License 1.1" in readme
+    assert "reproduced and distributed with the permission of\n  The MITRE Corporation" in readme
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_settings_file_of_an_older_copy_still_works_and_limits_nothing(tmp_path, monkeypatch, value):
+    """Early installers wrote these settings, and an upgrade keeps the file. They used to lock SIEM, clouds and
+    the number of organisations, or stop the start."""
+    from ala.config import load_settings
+    from ala.context import AppContext
+    cfg = yaml.safe_load(read(PKG / "windows" / "ala.yaml"))
+    cfg["security"].update(license_enforcement=value, require_license=value, license_file="gone.lic", license_keys=["x"])
+    monkeypatch.delenv("ALA_MASTER_KEY", raising=False)
+    (tmp_path / "ala.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    ctx = AppContext(load_settings(str(tmp_path / "ala.yaml"), environ={}))
+    try:
+        ctx.ensure_default_tenant()
+        for i in range(3):
+            ctx.store.create_tenant(f"org{i}", f"Organisation {i}")
+        assert len(ctx.store.list_tenants()) >= 4 and not hasattr(ctx, "license")
+    finally:
+        ctx.close()
+
+
+def test_there_is_no_licence_command(capsys):
+    from ala.cli import build_parser
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["license", "show"])
+    assert "invalid choice: 'license'" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- private keys
 def test_no_private_key_under_src():
     srcdir = ROOT / "src"
     for p in srcdir.rglob("*"):
@@ -185,12 +221,8 @@ def test_no_private_key_under_src():
             assert "PRIVATE" not in p.read_text(errors="ignore"), f"a private key is under src/: {p}"
 
 
-def test_private_key_if_present_is_outside_src():
-    # the dev vendor key may exist in packaging/license (it must never be under src/ or in a build)
-    priv = PKG / "license" / "vendor-PRIVATE.key"
-    if priv.exists():
-        assert "src" not in priv.relative_to(ROOT).parts
-        assert "PRIVATE KEY" in read(priv)
+def test_git_leaves_private_keys_out():
+    assert "*.key" in read(ROOT / ".gitignore").splitlines()
 
 
 # --------------------------------------------------------------------------- systemd hardening

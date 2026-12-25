@@ -77,17 +77,6 @@ class AppContext:
         self.keys = keys or KeyManager.from_reference(
             settings.security.master_key, data_dir=self.data_dir,
             allow_generated=settings.security.allow_generated_key or settings.environment == "dev")
-        from .security.license import LicenseManager
-        self.license = LicenseManager(
-            data_dir=self.data_dir, enforced=settings.security.license_enforcement,
-            require=settings.security.require_license, license_path=settings.security.license_file,
-            extra_keys=settings.security.license_keys, development=settings.environment == "dev")
-        _lic_err = self.license.startup_error()
-        if _lic_err:
-            raise RuntimeError(_lic_err)
-        if self.license.enforced:
-            log.info("licence: %s edition (%s)", self.license.edition,
-                     "valid licence" if self.license.licensed else self.license.reason or "no licence")
         self.store = store or Store(self._store_url(settings), echo=settings.store.echo, keys=self.keys)
         self.audit = AuditLog(self.store, self.keys)
         self.attack = load_attack(self.data_dir)
@@ -189,17 +178,6 @@ class AppContext:
         tid = self.settings.default_tenant
         if self.store.get_tenant(tid) is None:
             self.store.create_tenant(tid, "Default organisation" if self.settings.mode == "single" else tid)
-
-    def check_new_tenant(self) -> None:
-        """Refuse a new organisation when a licence-enforced build is already at its limit.
-
-        A no-op unless the build turns enforcement on, so source and test runs create tenants freely.
-        Internal tenants (ids starting with ``_``, such as the platform chain) do not count.
-        """
-        if not self.license.enforced or self.license.development:
-            return
-        existing = [t for t in self.store.list_tenants() if not str(t.get("id", "")).startswith("_")]
-        self.license.require_tenants(len(existing) + 1)
 
     def models_for(self, tenant: str | None) -> ModelSet:
         gen = self.registry.generation

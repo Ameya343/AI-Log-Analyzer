@@ -4,7 +4,7 @@
 
 ```bash
 pip install -e ".[ml,shap,dev]"         # ml (LightGBM) only to exercise that optional backend
-pytest                                  # whole suite (about 31,900 tests; split it, see below)
+pytest                                  # whole suite (about 31,700 tests; split it, see below)
 pytest -m "not slow"                    # quick run, skips training and performance tests
 pytest tests/test_security.py -q        # one area
 pytest --ignore-glob="tests/test_gen_*" # without the generated suites (about 13,600 tests)
@@ -70,7 +70,6 @@ pip-audit
 | `test_ui.py` | Console pages (148 tests) | Every file of the console is served; no inline code, no markup built from text; every element, icon, privilege and API address the scripts use exists; the graph's selection and layout; an absent part never shows as "null"; the bell announces attacks and not a new owner or a verdict |
 | `test_gate.py` | Only logs come in (320 tests) | Refused Splunk searches and index patterns; user lists, saved searches, web pages, programs and binary data in an answer; endless and oversized answers; redirects; forged `ala.*` fields; lines that pretend to be ALA's own alerts |
 | `test_injection.py` | Prompt injection (438 tests) | Injection text in 16 languages and many disguises; harmless text left alone; a model that is fully taken over and tries to hide, change or leak something in every way the console allows |
-| `test_license.py` | Licensing (129 tests) | Signed offline licence: Ed25519 verify and reject, per-field tamper, forgery with an untrusted key, expiry boundaries, host binding, edition/feature floors, oversized/corrupt/nested-JSON files, the local machine fingerprint (stable, makes no network call), the `ala license` CLI, and the enforcement wiring in `AppContext` (tenant limit, SIEM and cloud feature gates, require-licence startup) |
 | `test_compliance_matrix.py` | GRC breadth (257 tests) | One case per framework, per control, per check (on a populated and an empty tenant) and per breach duty; signed report build/verify, cross-tenant refusal, HTML/CSV injection safety and attestation for all five frameworks; retention-floor combinations |
 | `test_notify_matrix.py` | Notification breadth (99 tests) | Slack/Teams/webhook escaping, truncation and link placement; webhook HMAC; SSRF refusal across every channel and unsafe URL; signed-alert tamper-evidence per field for detection and incident alerts |
 | `test_treeshap_matrix.py` | ML explainability breadth (184 tests) | Exact SHAP against the brute-force oracle and the Shapley axioms (efficiency, dummy, determinism) over a grid of seeds, depths and feature counts; ensemble, isolation-forest and classifier additivity; the path-length normaliser |
@@ -85,7 +84,7 @@ pip-audit
 | `test_pivots.py` | Search queries of alerts and incidents (50 tests) | They find the right events in a Splunk stand-in, cover the time of every alert, a hostile name from a log stays text, and Wireshark itself accepts every filter (where tshark is installed) |
 | `test_redact.py` | Taking secrets out of text (200 tests) | Passwords are found where 86 kinds of command line, address and record expect them; private keys and well-known kinds of tokens; ordinary evidence and the names of all shipped rules and techniques stay as they are; 40 kinds of hostile long lines cannot keep the server busy |
 | `test_startup.py` | Starting (16 tests) | A wrong configuration gives one line that names the setting, not a traceback; a failed start does not block the next one; the documented Docker steps fit together |
-| `test_packaging.py` | Packaging (36 tests) | The PyInstaller spec, per-OS build scripts, Inno Setup script, release config and Docker compose are present and consistent: entry point, data globs match the wheel, version strings, licence enforcement on, and the vendor public key ships while no private key is under `src/` |
+| `test_packaging.py` | Packaging (39 tests) | The PyInstaller spec, per-OS build scripts, Inno Setup script, release config and Docker compose are present and consistent: entry point, data globs match the wheel, version strings, the MIT licence in every build, settings files of older copies still load, and no private key is under `src/` |
 
 ### Generated suites (`tests/test_gen_*.py`)
 
@@ -157,14 +156,6 @@ administrators from removing each other at the same moment on different servers,
 demands two-factor sign-in is enough when a user has several. Both got a new test that fails without the
 protection, so all 28 are covered. The lock can only be tested on PostgreSQL, in `test_postgres.py`.
 
-For the offline licence, 13 protections were removed one at a time in a throwaway copy of `license.py`, and a
-named test caught every one: the signature check itself, the unknown-key refusal, excluding the signature from the
-signed bytes, expiry, host binding, the schema and `max_tenants` validation, the file-size cap, the
-licence-must-be-an-object check, honouring the exact signed feature set, the tenant limit, the feature gate and
-the require-licence startup refusal. Writing the DoS test for deeply nested JSON also found a real gap: a
-`RecursionError` from `json.loads` was not caught, so an oversized-nesting file would have crashed instead of
-being refused cleanly; `read_license_file` now catches it. (`tests` holds the runner's result, not the runner.)
-
 ## Tests per component (at least 100 each)
 
 Counting every file that exercises a component, each has well over 100 tests. The thin single-file areas
@@ -192,19 +183,11 @@ were brought up with the `*_matrix` and `*_contract` files above.
 | ATT&CK data | 883 | `test_gen_attack` |
 | Time handling | 1,160 | `test_gen_time` |
 | Clients (server contract) | ~185 | `test_clients_contract`, `test_clients_e2e`, `test_fastpath_diff` (+ native Rust/Go/Java suites) |
-| Licensing (anti-copy) | 129 | `test_license` |
 
-Packaging (`test_packaging.py`, 36 tests) is build tooling rather than a runtime component; it is validated by
+Packaging (`test_packaging.py`, 39 tests) is build tooling rather than a runtime component; it is validated by
 those consistency checks plus the real Windows build and server smoke test (below), not by a 100-test suite.
 
-## Licensing and packaging
-
-**Offline licence (see [licensing.md](licensing.md)).** "Hard to copy" is implemented as a signed, offline
-licence file: an Ed25519 signature made by a vendor private key that never ships, verified locally against the
-public key bundled in the build. Nothing phones home, which keeps ALA's privacy model. A tampered or forged
-licence is refused and the build fails closed to the limited community edition (or refuses to start if
-`require_license` is set). Enforcement is off in source and test runs and on in the shipped builds, so
-development is never blocked. 129 tests plus the 13-protection mutation check cover it.
+## Packaging
 
 **Installers (see [../packaging/README.md](../packaging/README.md)).** One PyInstaller spec builds a
 one-folder app for each OS (compiled bytecode, not source); the per-OS scripts wrap it (Inno Setup on Windows,
@@ -215,23 +198,23 @@ What was actually built and tested on this Windows machine:
 
 | Artifact | Built here | Tested here |
 |---|---|---|
-| Windows `ala.exe` (one-folder) | yes | yes - `--version`, `license` CLI, and `serve` answering `200 {"status":"ok"}` on `/api/v1/health`, then stopped |
+| Windows `ala.exe` (one-folder) | yes | yes - `--version`, `keygen`, `demo`, and `serve` answering `200 {"status":"ok"}` on `/api/v1/health`, then stopped |
 | Windows `ALA-Setup-<ver>.exe` | yes, with Inno Setup 6.7.3 | yes: installed, used, upgraded and uninstalled on Windows 11, see [Latest results](#latest-results) |
 | macOS `.app` / `.dmg` | no - needs a Mac | no |
 | Linux `.deb` / AppImage | no - needs Linux + the tools | no |
 | Docker image | yes, on Docker Desktop, with the `postgres` extra | yes - started from `deploy/docker-compose.yml` with the steps in [operations.md](operations.md), so with a read-only root filesystem, no capabilities and uid 10001. It was healthy after 6 seconds, read 26,848 recorded log lines in about 15 seconds and raised the expected alerts. The lab ran the image for two days |
-| Release Compose file (`packaging/docker/compose.yaml`, licence enforcement on) | the same image | yes - healthy after 5 seconds, community edition without a licence, a valid licence installs, a changed one is refused |
+| Release Compose file (`packaging/docker/compose.yaml`) | the same image | yes - healthy after 5 seconds. The image still had the licence check that was removed when ALA became free software; it has not been rebuilt since |
 
 ## Latest results
 
 | Check | Result |
 |---|---|
-| Full suite (31,861 tests, with the opt-in PostgreSQL ones) | 31,859 passed, 0 failed, 2 skipped (the live LLM test, which was run on its own, and a case in a licence test that has nothing to check); about ten minutes in seven parts, three at a time |
+| Full suite (31,735 tests, with the opt-in PostgreSQL ones) | 31,734 passed, 0 failed, 1 skipped (the live LLM test, which was run on its own); about ten minutes in seven parts, three at a time |
 | Clouds and SIEM pages in a real browser (headless Chrome, stand-in SIEMs) | Preview, create and remove in all four SIEMs; every page of the menu at 1440 and 390 pixels without script errors and without a page wider than the screen |
 | Two-factor QR code in a real browser | Read from screenshots at desktop and phone size, also turned, blurred, smaller and darker. The key taken from the image signed the administrator in. The page contacted only ALA. Not tried with a physical phone |
-| Mutation checks | 120 of 120 covered (14 in the table above, 12 for the console, 26 for accounts, the logs-only gate and prompt injection, 28 for users and roles, 27 for clouds, SIEM content and conflicts, 13 for the offline licence) |
-| Windows program (`ala.exe`) | Built here with PyInstaller 6.22 (one-folder `dist\ala\ala.exe`, ~18 MB). Smoke test passed: `--version`, the `license` CLI (keygen/issue/verify/install/show/fingerprint), `demo`, which raised 16 incidents from the simulated attacks, and `serve` answering `200 {"status":"ok"}` on `/api/v1/health`, then stopped. macOS and Linux tooling written but not run here (no Mac, no Linux desktop) |
-| Windows installer (`ALA-Setup-1.0.0.exe`, 53 MB) | Installed on Windows 11 without administrator rights, all 697 files in place, data folder closed to other users. Started from its Start menu entry; first administrator created with the setup code, signed in and two-factor setup opened in headless Chrome. Community edition without a licence. Installing again kept settings and master key and removed old program files. Uninstalling removed the program, its menu and its entry under installed apps, and kept the data |
+| Mutation checks | 107 of 107 covered (14 in the table above, 12 for the console, 26 for accounts, the logs-only gate and prompt injection, 28 for users and roles, 27 for clouds, SIEM content and conflicts) |
+| Windows program (`ala.exe`) | Built here with PyInstaller 6.22 (one-folder `dist\ala\ala.exe`, ~18 MB). Smoke test passed: `--version`, `keygen`, `demo`, which raised 16 incidents from the simulated attacks, and `serve` answering `200 {"status":"ok"}` on `/api/v1/health`, then stopped. macOS and Linux tooling written but not run here (no Mac, no Linux desktop) |
+| Windows installer (`ALA-Setup-1.0.0.exe`, 53 MB) | Installed on Windows 11 without administrator rights, all 697 files in place, data folder closed to other users. Started from its Start menu entry; first administrator created with the setup code, signed in and two-factor setup opened in headless Chrome. The MIT licence text is installed with it. Installed over the first published copy, which still had a licence check: settings and master key were kept, old program files were gone and nothing was limited any more. Uninstalling removed the program, its menu and its entry under installed apps, and kept the data |
 | Docker image | Built and run here, see the table above |
 | Recorded attack from the lab, read by a new ALA with default settings and only the shipped rules | 26,848 log lines in about 15 seconds: 15 alerts in two incidents (86 and 80, both high), one for each attacking address. The normal viewers raised none |
 | Users and roles in a real browser (headless Chrome, real `ala serve` on an empty folder) | 33 of 33 steps: first administrator with the setup code and two-factor sign-in, no sign-up afterwards, new user with a one-time temporary password, third administrator refused, custom role made and given to a user, L1 refused by the server, role changed, password reset, account disabled. Afterwards the data folder contained none of the names, e-mail addresses or passwords in readable form |

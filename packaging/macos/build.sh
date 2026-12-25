@@ -31,7 +31,7 @@ cp packaging/common/ala.release.yaml "$root/dist/ala/ala.example.yaml"
 
 echo "smoke-testing the frozen binary..."
 "$root/dist/ala/ala" --version
-"$root/dist/ala/ala" --data-dir "$(mktemp -d)" license fingerprint >/dev/null
+"$root/dist/ala/ala" keygen >/dev/null
 echo "  CLI runs."
 packaging/common/serve_smoke.sh "$root/dist/ala/ala"   # start the server and hit /api/v1/health
 

@@ -427,4 +427,5 @@ def test_live_local_model_benchmark():
     from ala.llm import benchmark
     p = OllamaProvider(os.environ["ALA_LIVE_OLLAMA_MODEL"], os.environ.get("ALA_LIVE_OLLAMA_URL", LOCAL))
     res = benchmark.run(p, benchmark.TASKS[:3])
+    assert res["json_valid_rate"] > 0, res["details"]     # a model that is not running scores 0 and used to pass
     assert 0.0 <= res["score"] <= 1.0

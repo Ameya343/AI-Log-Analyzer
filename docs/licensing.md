@@ -1,102 +1,29 @@
-# Licensing (making ALA hard to copy)
+# Licence
 
-ALA uses a **signed, offline licence file**. This is the legitimate, privacy-preserving way to make the
-software hard to copy: it never phones home, never contacts an activation server, and never sends
-anything about the machine anywhere. A licence either verifies locally against a key baked into the
-build, or it does not.
+ALA is free software under the [MIT licence](../LICENSE). You may use it, also at work or in a product you sell,
+change it, and pass it on. There are two conditions: keep the copyright notice and the licence text in every copy,
+and accept that ALA comes without any warranty.
 
-It is honest about what it can and cannot do. It does **not** stop someone from reading the code (ship
-the compiled builds in [`packaging/`](../packaging/README.md) for that) and it is not anti-debugging or
-obfuscation. What it does guarantee:
+There is no paid edition, no licence key and no activation. Every feature is part of every copy.
 
-- A licence cannot be edited. Changing any field breaks the Ed25519 signature, so the build refuses it.
-- A licence cannot be forged. It is signed by the vendor's **private** key, which never ships; only the
-  **public** key is in the build.
-- An unlicensed or tampered build **fails closed** - it drops to the limited *community* edition (or
-  refuses to start, if you set `require_license`) and says why.
+## Parts made by others
 
-## How it works
+These parts ship with ALA but keep their own terms. Keep their notices when you pass ALA on.
 
-```
-vendor (you)                              customer install (the build)
-------------                              -----------------------------
-vendor-private.key  --sign-->  licence.lic  --verify-->  vendor_pubkeys.json (bundled, public only)
-(kept offline)                 (JSON + Ed25519 signature)
-```
-
-A licence is a small JSON document:
-
-```json
-{
-  "schema": 1,
-  "license_id": "lic-...",
-  "licensee": "Acme SOC",
-  "edition": "enterprise",
-  "issued": "2026-01-01T00:00:00Z",
-  "expires": "2027-01-01T00:00:00Z",
-  "features": ["core", "siem", "cloud", "scale_out", "llm", "pcap", "compliance_report", "multi_tenant"],
-  "max_tenants": 0,
-  "host_ids": [],
-  "notes": "",
-  "signature": "ed25519:<key-id>:<base64 signature>"
-}
-```
-
-The signature covers the canonical JSON of every field except `signature` itself. Verification checks
-the key id against the bundled/configured public keys, then verifies the bytes - a document that names
-a trusted key id but was signed by another key still fails.
-
-## Editions, features and limits
-
-| Edition | Features | Tenants | Typical use |
-|---|---|---|---|
-| `community` (no licence) | core detection, pcap, compliance report | 1 | evaluation, single-org |
-| `trial` | all | 3 | time-boxed evaluation |
-| `enterprise` | all (or exactly what the licence grants) | unlimited (or the licence's `max_tenants`) | production |
-| `oem` | all | unlimited | embedding |
-
-A licence may grant fewer features than its edition's ceiling; unknown feature names are ignored.
-Features gate enterprise capabilities only when enforcement is on - currently: SIEM deploy (`siem`),
-cloud log connectors (`cloud`), and the organisation limit (`max_tenants`).
-
-## Enforcement is opt-in per build
-
-| Setting (`security:`) | Default | Effect |
+| Part | Where | Terms |
 |---|---|---|
-| `license_enforcement` | `false` | `true` gates enterprise features + tenant limit on a valid licence |
-| `require_license` | `false` | `true` refuses to start without a valid licence |
-| `license_file` | `{data_dir}/license/license.lic` | where the installed licence lives |
-| `license_keys` | `[]` | extra vendor public keys (PEM), beyond the bundled one |
+| Community detection rules from [SigmaHQ](https://github.com/SigmaHQ/sigma) | `src/ala/data/sigma` | [Detection Rule License 1.1](https://github.com/SigmaHQ/Detection-Rule-License). Alerts from these rules must name the rule's author; ALA does that for you |
+| MITRE ATT&CK data | `src/ala/data/attack` | [ATT&CK terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/). © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation |
 
-Enforcement is **off** in source and test runs, so development is never blocked, and **on** in the
-shipped builds (the installers lay down `packaging/common/ala.release.yaml`; the Windows installer has its own
-copy, `packaging/windows/ala.yaml`, with the same licence settings). In `environment: dev`
-enforcement is always skipped and the edition shows as `development`.
+The rules in `src/ala/rules` are ALA's own and are under the MIT licence. The Python packages ALA needs, and the
+language models you may connect to it, have their own licences. `ala llm recommend` shows the licence of a model.
 
-## Commands
+## Contributions
 
-Runtime side (on the machine running ALA):
+What you contribute to ALA is published under the same MIT licence.
 
-```
-ala license show                 # edition, features, limits, machine fingerprint, why a licence was refused
-ala license fingerprint          # this machine's fingerprint (for host-bound licences)
-ala license verify  path.lic     # check a licence without installing it
-ala license install path.lic     # verify, then store it at {data_dir}/license/license.lic
-```
+## Settings of older copies
 
-Vendor side (wherever you keep the private key - see `packaging/license/README.md`):
-
-```
-ala license keygen --out vendor-keys
-ala license issue --key vendor-keys/vendor-private.key --licensee "Acme SOC" \
-    --edition enterprise --days 365 --out acme.lic
-# optional: --max-tenants 10, --feature siem --feature cloud, --host-id <fingerprint> (repeatable), --days 0 (perpetual)
-```
-
-## The machine fingerprint (privacy)
-
-`host_ids` binds a licence to one or more machines. The fingerprint is derived **locally** from the OS
-family, the CPU architecture and a random per-install id kept in `{data_dir}/license/install_id`. It
-contains no hardware serial and no MAC address, and computing it opens no network connection - it is
-only ever compared against the `host_ids` inside a signed licence. A licence with an empty `host_ids`
-is a site licence and runs on any machine.
+Early copies of ALA 1.0.0 could check a licence file. The settings `license_enforcement`, `require_license`,
+`license_file` and `license_keys` have no effect any more and can be deleted from `ala.yaml`, and the command
+`ala license` is gone.

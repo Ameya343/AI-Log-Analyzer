@@ -1,7 +1,4 @@
 # ALA release configuration placed by the installers (Windows/macOS/Linux/Docker).
-# It turns on offline licence enforcement so a shipped build runs in the limited "community" edition
-# until a signed licence is installed (`ala license install <file>`), which unlocks the enterprise
-# features. Nothing here phones home; verification is fully local (see docs/licensing.md).
 #
 # Secrets never go in this file. Use env:NAME / file:/path / vault:mount/path#key references.
 # Any key can be overridden from the environment: ALA__SECTION__KEY=value
@@ -13,12 +10,6 @@ environment: prod
 security:
   master_key: env:ALA_MASTER_KEY  # 32-byte base64url key from `ala keygen`
   cookie_secure: true
-
-  # ---- offline licence (docs/licensing.md) --------------------------------------------------------
-  license_enforcement: true       # gate enterprise features + the tenant limit on a valid licence
-  require_license: false          # true = refuse to start at all without a valid licence
-  # license_file: /etc/ala/license.lic      # default: {data_dir}/license/license.lic
-  # license_keys: []              # extra vendor public keys (PEM) beyond the one bundled in the build
 
 pipeline:
   alert_threshold: 40

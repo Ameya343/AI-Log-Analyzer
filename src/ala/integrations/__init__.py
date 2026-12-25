@@ -304,7 +304,6 @@ class IntegrationManager:
             if f.required and not merged.get(f.name):
                 raise IntegrationError(f"{f.label} is required")
         if spec.group == "cloud":
-            self.ctx.license.require_feature("cloud", "cloud log connectors")
             self._check_cloud(spec, cfg, merged)
         if spec.group == "siem":
             try:

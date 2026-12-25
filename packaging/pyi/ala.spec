@@ -9,8 +9,7 @@ Run from the project root, e.g.  pyinstaller packaging/pyi/ala.spec --noconfirm
 Optional extras (off by default to keep the binary lean and free of the LightGBM advisory):
     set ALA_PYI_EXTRAS=ml,kafka,postgres,cloud,shap   (comma list) before building.
 
-Shipping compiled bytecode (not .py source) is part of ALA's "hard to copy" posture; the licence
-public key in ala/data/license travels with the build, the private key never does.
+The LICENSE file travels with every build, as the MIT licence asks.
 """
 import os
 import sys
@@ -23,10 +22,11 @@ block_cipher = None
 _ROOT = os.path.abspath(os.path.join(SPECPATH, "..", ".."))   # project root (two levels up from packaging/pyi)
 _ENTRY = os.path.join(SPECPATH, "entry.py")
 
-# --- package data: rules, UI, ATT&CK/sigma/siem data, compliance frameworks, LLM prompts, licence pubkey
+# --- package data: rules, UI, ATT&CK/sigma/siem data, compliance frameworks, LLM prompts
 datas = collect_data_files("ala", includes=[
     "data/**/*", "ui/*", "rules/**/*.yml", "compliance/frameworks/*.yaml", "llm/*.yaml", "sim/scenarios/*.yaml",
 ])
+datas += [(os.path.join(_ROOT, "LICENSE"), ".")]
 
 # --- hidden imports: ALA loads adapters/connectors/store dialects dynamically, so sweep the whole package
 hiddenimports = collect_submodules("ala")

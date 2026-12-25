@@ -3,7 +3,7 @@ name = "ala-fastpath"
 version = "0.1.0"
 edition = "2021"
 description = "Fast Linux syslog/auth.log parser and shipper for the AI Log Analyzer (ALA)"
-license = "Apache-2.0"
+license = "MIT"
 publish = false
 
 [dependencies]

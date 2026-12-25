@@ -552,10 +552,6 @@ def create_app(ctx: Any) -> FastAPI:
     def create_tenant(body: TenantBody, p: Principal = Depends(require("tenants:write"))) -> dict[str, str]:
         if ctx.store.get_tenant(body.id):
             raise HTTPException(409, "tenant exists")
-        try:
-            ctx.check_new_tenant()
-        except Exception as exc:                 # LicenseError: at the organisation limit for this edition
-            raise HTTPException(402, str(exc)) from exc
         ctx.store.create_tenant(body.id, body.name, {"frameworks": ctx.settings.compliance.frameworks})
         ctx.audit.record("_platform", p.username, "tenant.created", body.id, {})
         ctx.audit.record(body.id, p.username, "tenant.created", body.id, {})

@@ -8,7 +8,8 @@ contributions). The resulting alerts are written back to your SIEM, where ALA ca
 dashboards and alert rules for them. Admins are notified by e-mail, Slack, Teams, webhooks or tickets.
 
 It is built for SOC analysts, and it is meant to be used by them, by the platform team that runs
-it, and by the auditors who check it:
+it, and by the auditors who check it. ALA is free and open source under the [MIT licence](LICENSE), with every
+feature included:
 
 | Who | What ALA gives them |
 |---|---|
@@ -90,7 +91,6 @@ config file. Start from [deploy/ala.example.yaml](deploy/ala.example.yaml).
 | Compliance | Framework packs with automated checks, signed auditor reports, an auditor role, breach workflow tasks, and retention floors set by each framework. |
 | Accounts | Only administrators, at most two, create users and roles. 12 built-in roles for people, and custom roles made from 28 privileges plus rules, such as the highest severity a role may close. New users get a temporary password. Usernames, e-mail addresses and password hashes are encrypted with keys protected by post-quantum cryptography (ML-KEM-1024 with X25519); passwords themselves are never stored. |
 | Security of ALA itself | See [docs/security.md](docs/security.md). It covers secrets by reference, per-tenant keys, field encryption, pseudonymisation, MFA, lockout, rate limits, SSRF guards, prompt-injection hardening, a logs-only gate for everything fetched from other systems, signed models, a tamper-evident audit log and a non-root read-only container. |
-| Licence enforcement | A signed, offline licence file (Ed25519, verified locally against a bundled vendor public key, no phone-home) unlocks the enterprise edition; without one a build runs in the limited community edition. See [docs/licensing.md](docs/licensing.md). |
 | Installers | One PyInstaller spec builds compiled-bytecode binaries for Windows (`.exe` + Inno Setup), macOS (`.app`/`.dmg`) and Linux (`.deb`/AppImage), plus the Docker image. See [packaging/README.md](packaging/README.md). |
 
 ## Command line
@@ -111,8 +111,6 @@ ala rules import-sigma RELEASE.zip   load a newer SigmaHQ release
 ala mitre BUNDLE                     import a newer ATT&CK STIX bundle
 ala compliance report|verify|frameworks
 ala audit verify
-ala license show|verify|install|fingerprint   install/inspect an offline licence
-ala license keygen|issue                       vendor side: make a signing key, sign a licence
 ```
 
 The REST API is under `/api/v1`. Interactive API docs are at `/api/docs`, and the OpenAPI document is at
@@ -134,7 +132,7 @@ The REST API is under `/api/v1`. Interactive API docs are at `/api/docs`, and th
 | [docs/llm.md](docs/llm.md) | Choosing a local model or an API, and what the assistant can and cannot do |
 | [docs/compliance.md](docs/compliance.md) | Auditor and GRC features, frameworks, breach clocks and retention |
 | [docs/security.md](docs/security.md) | Threat model and security controls of ALA itself |
-| [docs/licensing.md](docs/licensing.md) | The offline licence model, editions, features and the `ala license` commands |
+| [docs/licensing.md](docs/licensing.md) | What the MIT licence allows, and the terms of the parts made by others |
 | [packaging/README.md](packaging/README.md) | Building the Windows/macOS/Linux installers and the Docker image |
 | [docs/testing.md](docs/testing.md) | How to run the tests, what they cover, and current results |
 | [integrations/README.md](integrations/README.md) | Installing the Splunk, Wazuh, Elastic, OpenSearch and Wireshark packs |
@@ -154,9 +152,21 @@ The REST API is under `/api/v1`. Interactive API docs are at `/api/docs`, and th
   scripts are written and consistency-checked but not run (no Mac, no Linux desktop), and no package is
   code-signed yet. See [packaging/README.md](packaging/README.md).
 
-## Licence and data
+## Contributing
 
-The bundled ATT&CK data is © The MITRE Corporation and is used under its terms of use. The Sigma
-rules in `src/ala/rules` are ALA's own and use the Sigma format. The community rules in `src/ala/data/sigma`
-come from [SigmaHQ](https://github.com/SigmaHQ/sigma) and are used under the Detection Rule License 1.1; alerts
-name their authors.
+Bug reports, ideas, detection rules and pull requests are welcome. Add a test for what you change, and run the tests
+before you send it; [docs/testing.md](docs/testing.md) shows how. Never put real logs, keys or passwords into an
+issue or a test. What you contribute is published under the MIT licence too.
+
+## Licence
+
+ALA is released under the [MIT licence](LICENSE): use it, change it, share it and even sell it, as long as the
+copyright notice and the licence text stay with it. It comes without any warranty. There is no paid edition and no
+licence key.
+
+Two bundled parts keep their own terms (details in [docs/licensing.md](docs/licensing.md)):
+
+- **MITRE ATT&CK data:** © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of
+  The MITRE Corporation.
+- **Community rules in `src/ala/data/sigma`:** from [SigmaHQ](https://github.com/SigmaHQ/sigma), under the Detection
+  Rule License 1.1; alerts name their authors. The rules in `src/ala/rules` are ALA's own and use the Sigma format.

@@ -1,14 +1,11 @@
-# ALA release compose: builds the image from the repo root Dockerfile (which bundles the licence
-# public key via package data) and runs it with offline licence enforcement on.
+# ALA release compose: builds the image from the repo root Dockerfile and runs it with the release configuration.
 #
 #   docker compose -f packaging/docker/compose.yaml build
 #   mkdir -p packaging/docker/secrets && docker run --rm ala:1.0.0 keygen > packaging/docker/secrets/ala_master_key
 #   docker compose -f packaging/docker/compose.yaml up -d
 #   docker compose -f packaging/docker/compose.yaml exec ala ala user setup-code   # then open http://127.0.0.1:8443
 #
-# The master key and the licence are handed over as files - never bake them into the image. Without a
-# licence the service runs in the limited community edition. Put one into packaging/docker/licences and run
-#   docker compose -f packaging/docker/compose.yaml exec ala ala license install /licences/your.lic
+# The master key is handed over as a file - never bake it into the image.
 services:
   ala:
     build:
@@ -24,13 +21,11 @@ services:
       ALA_CONFIG: /etc/ala/ala.yaml
       ALA__SECURITY__MASTER_KEY: file:/run/secrets/ala_master_key   # read the key from the Docker secret
       ALA__DATA_DIR: /var/lib/ala
-      # licence enforcement is set in the mounted config below
     secrets:
       - ala_master_key
     volumes:
       - ala-data:/var/lib/ala
       - ../common/ala.release.yaml:/etc/ala/ala.yaml:ro
-      - ./licences:/licences:ro         # drop your signed *.lic here, then run `ala license install`
     tmpfs:
       - /tmp
     ports:
