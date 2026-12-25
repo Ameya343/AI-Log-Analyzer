@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 # ALA container image: non-root, no shell needed at runtime, read-only root filesystem friendly.
-#   docker build -t ala:1.0.0 .
-#   docker build --build-arg EXTRAS=postgres -t ala:1.0.0-slim .
-#   docker build --build-arg EXTRAS=ml,kafka,postgres,cloud -t ala:1.0.0-lgbm .   # adds LightGBM
+#   docker build -t ala:1.0.1 .
+#   docker build --build-arg EXTRAS=postgres -t ala:1.0.1-slim .
+#   docker build --build-arg EXTRAS=ml,kafka,postgres,cloud -t ala:1.0.1-lgbm .   # adds LightGBM
 ARG PYTHON=3.11
 
 FROM python:${PYTHON}-slim AS build

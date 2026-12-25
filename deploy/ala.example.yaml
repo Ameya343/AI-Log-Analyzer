@@ -13,8 +13,8 @@ default_tenant: default
 environment: prod                 # prod refuses insecure settings; dev allows a generated key
 
 store:
-  # SQLite suits one node. Use PostgreSQL (pip install 'ai-log-analyzer[postgres]') when you
-  # run several processes or nodes against one store.
+  # SQLite suits one node. Use PostgreSQL when you run several processes or nodes against one store. The Linux
+  # packages and the Docker image are ready for it; in a copy of the source: pip install ".[postgres]"
   url: "sqlite:///{data_dir}/ala.db"
   # url: "postgresql+psycopg://ala@db.internal:5432/ala?sslmode=verify-full"   # password: PGPASSWORD / .pgpass
 

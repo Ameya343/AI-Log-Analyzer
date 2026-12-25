@@ -10,7 +10,7 @@ name: ala-scale
 
 x-ala: &ala
   build: {context: .., dockerfile: Dockerfile}
-  image: ala:1.0.0
+  image: ala:1.0.1
   environment: &ala-env
     ALA__SECURITY__MASTER_KEY: file:/run/secrets/ala_master_key
     ALA__STORE__URL: postgresql+psycopg://ala@postgres:5432/ala

@@ -1,7 +1,8 @@
 # ALA release compose: builds the image from the repo root Dockerfile and runs it with the release configuration.
 #
 #   docker compose -f packaging/docker/compose.yaml build
-#   mkdir -p packaging/docker/secrets && docker run --rm ala:1.0.0 keygen > packaging/docker/secrets/ala_master_key
+#   mkdir -p packaging/docker/secrets && docker run --rm ala:1.0.1 keygen > packaging/docker/secrets/ala_master_key
+#   chmod 700 packaging/docker/secrets && chmod 644 packaging/docker/secrets/ala_master_key     # ALA's user in the container must read the file
 #   docker compose -f packaging/docker/compose.yaml up -d
 #   docker compose -f packaging/docker/compose.yaml exec ala ala user setup-code   # then open http://127.0.0.1:8443
 #
@@ -13,7 +14,7 @@ services:
       dockerfile: Dockerfile
       args:
         EXTRAS: postgres,cloud          # drop 'ml' so the LightGBM advisory is not pulled in
-    image: ala:1.0.0
+    image: ala:1.0.1
     read_only: true                     # the image runs fine on a read-only root filesystem
     cap_drop: [ALL]                     # and it needs no special rights
     security_opt: ["no-new-privileges:true"]

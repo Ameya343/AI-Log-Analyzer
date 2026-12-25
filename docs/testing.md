@@ -56,7 +56,7 @@ pip-audit
 | `test_fastpath_diff.py` | Rust parser | The Rust and Python parsers give identical events on the same lines, and their filters for secrets the same text |
 | `test_compliance.py` | GRC | Framework consistency, regulatory retention floors and breach clocks, signed tamper-evident reports, attestation, breach reminders sent once across pods, daily retention purge |
 | `test_distributed.py` | Scale-out | Bus payload encryption and forgery rejection; identical results to single-node through rebalances, crashes and restarts; stale-owner fencing; concurrent writers; audit-chain forks; single-node lease |
-| `test_postgres.py` | PostgreSQL | The same pipeline, compliance and scale-out results on PostgreSQL as on SQLite; long-value clipping; old accounts encrypted while several servers start at once; no readable names in a full database dump; at most two administrators when four servers add and remove them at once |
+| `test_postgres.py` | PostgreSQL | The same pipeline, compliance and scale-out results on PostgreSQL as on SQLite; long-value clipping; a restart of the database server while ALA runs; old accounts encrypted while several servers start at once; no readable names in a full database dump; at most two administrators when four servers add and remove them at once |
 | `test_cloud.py` | Cloud connections (501 tests) | Signing requests the way each vendor documents it; only the listed reading calls; paging, late records, throttling, expired page links, several accounts; damaged answers; a restart goes on where it stopped |
 | `test_cloud_logs.py` | Cloud logs (826 tests) | 41 documented records of AWS, Azure, Google, Oracle, Alibaba, IBM, Microsoft 365, Workspace, Okta, GitHub and Bitbucket; about 150 vendor names for the same act; the shared rules fire for every vendor |
 | `test_cloud_console.py` | Clouds in the console (31 tests) | Every vendor from the form to events in ALA; wrong credentials; several vendors with one that is down; roles and organisations |
@@ -83,8 +83,8 @@ pip-audit
 | `test_explain.py` | Reasons in words (138 tests) | An alert is named after its strongest rule and explained with the same one; of a long list or value only what was found is said; correlations and behaviour rules say what they counted; every sentence about a model feature agrees with its value, whichever way it moved the score, and with the numbers of the rule beside it; one login, two logins; the console uses the same words |
 | `test_pivots.py` | Search queries of alerts and incidents (50 tests) | They find the right events in a Splunk stand-in, cover the time of every alert, a hostile name from a log stays text, and Wireshark itself accepts every filter (where tshark is installed) |
 | `test_redact.py` | Taking secrets out of text (200 tests) | Passwords are found where 86 kinds of command line, address and record expect them; private keys and well-known kinds of tokens; ordinary evidence and the names of all shipped rules and techniques stay as they are; 40 kinds of hostile long lines cannot keep the server busy |
-| `test_startup.py` | Starting (16 tests) | A wrong configuration gives one line that names the setting, not a traceback; a failed start does not block the next one; the documented Docker steps fit together |
-| `test_packaging.py` | Packaging (39 tests) | The PyInstaller spec, per-OS build scripts, Inno Setup script, release config and Docker compose are present and consistent: entry point, data globs match the wheel, version strings, the MIT licence in every build, settings files of older copies still load, and no private key is under `src/` |
+| `test_startup.py` | Starting and stopping (21 tests) | A wrong configuration or a database that refuses the connection gives one line that names the setting, not a traceback; a failed start does not block the next one; a service manager can stop the server while a console page is open, and its state is saved; the documented Docker steps fit together |
+| `test_packaging.py` | Packaging (45 tests) | The PyInstaller spec, per-OS build scripts, Inno Setup script, Linux package scripts, release config and Docker compose are present and consistent: entry point, data globs match the wheel, one version number everywhere, a Linux package that keeps the key to root, the MIT licence in every build, settings files of older copies still load, and no private key is under `src/` |
 
 ### Generated suites (`tests/test_gen_*.py`)
 
@@ -176,7 +176,7 @@ were brought up with the `*_matrix` and `*_contract` files above.
 | Packet captures | ~1,886 | `test_pcap`, `test_gen_pcap` |
 | Console / assistant backend | ~340 | `test_console`, `test_console_security`, `test_console_security_matrix`, `test_content`, `test_ui` |
 | Compliance / GRC | 270 | `test_compliance`, `test_compliance_matrix` |
-| Scale-out | 137 | `test_distributed`, `test_distributed_matrix`, `test_postgres` |
+| Scale-out | 138 | `test_distributed`, `test_distributed_matrix`, `test_postgres` |
 | Cloud connections | ~1,358 | `test_cloud`, `test_cloud_logs`, `test_cloud_console` |
 | SIEM content and searches | ~3,840 | `test_siem`, `test_siem_rules`, `test_conflicts`, `test_pivots` |
 | Accounts and roles | ~1,500 | `test_accounts`, `test_roles` |
@@ -184,44 +184,49 @@ were brought up with the `*_matrix` and `*_contract` files above.
 | Time handling | 1,160 | `test_gen_time` |
 | Clients (server contract) | ~185 | `test_clients_contract`, `test_clients_e2e`, `test_fastpath_diff` (+ native Rust/Go/Java suites) |
 
-Packaging (`test_packaging.py`, 39 tests) is build tooling rather than a runtime component; it is validated by
-those consistency checks plus the real Windows build and server smoke test (below), not by a 100-test suite.
+Packaging (`test_packaging.py`, 45 tests) is build tooling rather than a runtime component; it is validated by
+those consistency checks plus real installations on Windows, Ubuntu and AlmaLinux (below), not by a 100-test suite.
 
 ## Packaging
 
 **Installers (see [../packaging/README.md](../packaging/README.md)).** One PyInstaller spec builds a
 one-folder app for each OS (compiled bytecode, not source); the per-OS scripts wrap it (Inno Setup on Windows,
-`.app`/`.dmg` on macOS, `.deb`/AppImage on Linux) and the root Dockerfile builds the image. Each build script
+`.app`/`.dmg` on macOS, `.deb`/`.rpm`/`.tar.gz` on Linux) and the root Dockerfile builds the image. Each build script
 starts the frozen server and checks `/api/v1/health`, so a missing hidden import is caught at build time.
 
-What was actually built and tested on this Windows machine:
+What was actually built and tested, on a Windows 11 laptop and in Linux systems under WSL 2 on it:
 
 | Artifact | Built here | Tested here |
 |---|---|---|
 | Windows `ala.exe` (one-folder) | yes | yes - `--version`, `keygen`, `demo`, and `serve` answering `200 {"status":"ok"}` on `/api/v1/health`, then stopped |
 | Windows `ALA-Setup-<ver>.exe` | yes, with Inno Setup 6.7.3 | yes: installed, used, upgraded and uninstalled on Windows 11, see [Latest results](#latest-results) |
 | macOS `.app` / `.dmg` | no - needs a Mac | no |
-| Linux `.deb` / AppImage | no - needs Linux + the tools | no |
-| Docker image | yes, on Docker Desktop, with the `postgres` extra | yes - started from `deploy/docker-compose.yml` with the steps in [operations.md](operations.md), so with a read-only root filesystem, no capabilities and uid 10001. It was healthy after 6 seconds, read 26,848 recorded log lines in about 15 seconds and raised the expected alerts. The lab ran the image for two days |
-| Release Compose file (`packaging/docker/compose.yaml`) | the same image | yes - healthy after 5 seconds. The image still had the licence check that was removed when ALA became free software; it has not been rebuilt since |
+| Linux `.deb` | yes, on AlmaLinux 9 | yes, on Ubuntu 22.04: installed, used, updated, restored on a clean system and uninstalled, see [Latest results](#latest-results) |
+| Linux `.rpm` | yes, on AlmaLinux 9 | yes, on AlmaLinux 9, the same steps |
+| Linux `.tar.gz` | yes, on AlmaLinux 9 | yes, on both, started by an ordinary user |
+| Docker image | yes, version 1.0.1 with Docker Engine 29 on Ubuntu 22.04, with `kafka`, `postgres` and `cloud` | yes, with the steps in [install.md](install.md#docker), so with a read-only root file system, no capabilities and uid 10001. Building took 83 seconds. The 1.0.0 image also ran on Docker Desktop, where it read 26,848 recorded log lines in about 15 seconds and raised the expected alerts |
+| Release Compose file (`packaging/docker/compose.yaml`) | the 1.0.0 image | yes, healthy after 5 seconds. Not run again with 1.0.1 |
 
 ## Latest results
 
 | Check | Result |
 |---|---|
-| Full suite (31,735 tests, with the opt-in PostgreSQL ones) | 31,734 passed, 0 failed, 1 skipped (the live LLM test, which was run on its own); about ten minutes in seven parts, three at a time |
+| Full suite of 1.0.1 (31,747 tests, with the opt-in PostgreSQL ones) | 31,746 passed, 0 failed, 1 skipped (the live LLM test, which was run on its own); about ten minutes in seven parts, three at a time |
 | Clouds and SIEM pages in a real browser (headless Chrome, stand-in SIEMs) | Preview, create and remove in all four SIEMs; every page of the menu at 1440 and 390 pixels without script errors and without a page wider than the screen |
 | Two-factor QR code in a real browser | Read from screenshots at desktop and phone size, also turned, blurred, smaller and darker. The key taken from the image signed the administrator in. The page contacted only ALA. Not tried with a physical phone |
 | Mutation checks | 107 of 107 covered (14 in the table above, 12 for the console, 26 for accounts, the logs-only gate and prompt injection, 28 for users and roles, 27 for clouds, SIEM content and conflicts) |
-| Windows program (`ala.exe`) | Built here with PyInstaller 6.22 (one-folder `dist\ala\ala.exe`, ~18 MB). Smoke test passed: `--version`, `keygen`, `demo`, which raised 16 incidents from the simulated attacks, and `serve` answering `200 {"status":"ok"}` on `/api/v1/health`, then stopped. macOS and Linux tooling written but not run here (no Mac, no Linux desktop) |
-| Windows installer (`ALA-Setup-1.0.0.exe`, 53 MB) | Installed on Windows 11 without administrator rights, all 697 files in place, data folder closed to other users. Started from its Start menu entry; first administrator created with the setup code, signed in and two-factor setup opened in headless Chrome. The MIT licence text is installed with it. Installed over the first published copy, which still had a licence check: settings and master key were kept, old program files were gone and nothing was limited any more. Uninstalling removed the program, its menu and its entry under installed apps, and kept the data |
-| Docker image | Built and run here, see the table above |
+| Windows program (`ala.exe`) | Built here with PyInstaller 6.22 (one-folder `dist\ala\ala.exe`, ~18 MB). Smoke test passed: `--version`, `keygen`, `demo`, which raised 16 incidents from the simulated attacks, and `serve` answering `200 {"status":"ok"}` on `/api/v1/health`, then stopped. The macOS tooling is written but was not run here (no Mac) |
+| Windows installer 1.0.1 (`ALA-Setup-1.0.1.exe`, 53 MB) | Installed over the published 1.0.0: settings, master key and account were kept, the account signed in, and uninstalling kept the data |
+| Windows installer 1.0.0 | Installed on Windows 11 without administrator rights, all 697 files in place, data folder closed to other users. Started from its Start menu entry; first administrator created with the setup code, signed in and two-factor setup opened in headless Chrome. The MIT licence text is installed with it. Installed over the first published copy, which still had a licence check: settings and master key were kept, old program files were gone and nothing was limited any more. Uninstalling removed the program, its menu and its entry under installed apps, and kept the data |
+| Linux packages 1.0.1 (`.deb` 73 MB, `.rpm` 77 MB, `.tar.gz` 97 MB) | 32 of 32 checks on AlmaLinux 9 and on Ubuntu 22.04, both under WSL 2 with systemd: own user without a login, key for root only, data for ALA only, reachable from the same computer only, first administrator with the setup code, log lines taken in, updated without losing key, settings or accounts, removed without losing data, and a backup restored on a clean system. The commands were taken from [install.md](install.md); only the download address was a local folder. That a damaged file stops the installation was added afterwards and checked on its own, with a good and a damaged file |
+| Company server, on Ubuntu 22.04 | 16 of 16 checks: PostgreSQL 14, also with an encrypted connection and a checked certificate; nginx with HTTPS, the visitor's real address in the audit log, a made-up address ignored, live updates and uploads through the proxy; and ALA with its own certificate. After a restart ALA answers in 5 seconds |
+| Docker 1.0.1, on Ubuntu 22.04 | 14 of 14 checks: built, healthy, no root rights, key file closed to other users of the computer, Git leaves key and settings out, stopped in 7 seconds with a console page open, started again with its accounts, backed up |
 | Recorded attack from the lab, read by a new ALA with default settings and only the shipped rules | 26,848 log lines in about 15 seconds: 15 alerts in two incidents (86 and 80, both high), one for each attacking address. The normal viewers raised none |
 | Users and roles in a real browser (headless Chrome, real `ala serve` on an empty folder) | 33 of 33 steps: first administrator with the setup code and two-factor sign-in, no sign-up afterwards, new user with a one-time temporary password, third administrator refused, custom role made and given to a user, L1 refused by the server, role changed, password reset, account disabled. Afterwards the data folder contained none of the names, e-mail addresses or passwords in readable form |
 | Console pages in a real browser (headless Chrome) | 31 of 31 steps with data: overview, filters, assigning, closing, limits of L1, suppressing and undoing, graph, themes, phone menu. 6 of 6 steps for a suggestion: reason, tick, apply, roll back. Every page was opened as administrator (light and dark), auditor, incident responder and L1, also at phone size (390 and 320 pixels), without script errors and without a page wider than the screen |
 | Hidden names in a real browser | Auditor (23 views) and viewer (29 views): text, tooltips, labels and field values of every page, eight incidents and the orchestrator's answers contained no real user name or address from the logs, only pseudonyms (apart from fixed example text such as `user:alice` in a search field). An analyst's pages, searched the same way as a control, showed 8 names and 36 addresses. Names of colleagues an incident is assigned to stay visible by design |
 | Clients | Rust: 14 unit tests, clippy clean. Go: 19 tests, vet clean, builds for Linux, macOS, FreeBSD and Windows. Java: 11 self-tests, no compiler warnings. All three also run against a live ALA in `test_clients_e2e.py` |
-| PostgreSQL (embedded pgserver) | 10 tests in `test_postgres.py` passed, and 149 of the tests for conflicts, cloud connections and rule pages (all but one that uses the command line with SQLite). The account and role tests also passed on PostgreSQL instead of SQLite, except two that are written for SQLite: one searches the database files and has its own PostgreSQL version, the other checks the command line with a SQLite configuration. The console and injection tests passed there earlier, before the last small fixes |
+| PostgreSQL (embedded pgserver) | 11 tests in `test_postgres.py` passed, and 149 of the tests for conflicts, cloud connections and rule pages (all but one that uses the command line with SQLite). The account and role tests also passed on PostgreSQL instead of SQLite, except two that are written for SQLite: one searches the database files and has its own PostgreSQL version, the other checks the command line with a SQLite configuration. The console and injection tests passed there earlier, before the last small fixes |
 | Servers upgrading one PostgreSQL database at once | 22 rounds of 6 servers without a failure. Before the fix, 21 rounds gave 29 failures |
 | Line coverage | 87% (17,603 statements), measured before the QR code and the users and roles were added |
 | bandit | 0 high, 0 medium, 25 low (reviewed; see [security.md](security.md)) |
@@ -270,11 +275,12 @@ analyst verdicts.
 These parts were built to each product's documented formats and checked offline only:
 
 - **Docker.** The single-node and the release Compose file were run (see above). The scale-out file, which needs
-  Redpanda, was not. Only the `postgres` extra was built into the image here, not `kafka` and `cloud`.
-- **macOS and Linux installers.** The build scripts (`packaging/macos/build.sh`, `packaging/linux/build.sh`)
-  and their specs are written and checked for consistency, but not run here (no Mac, no Linux). Only the Windows
-  program and its installer were actually built and tested. None of the packages is code-signed; sign them before distributing
-  (see `packaging/README.md`).
+  Redpanda, was not.
+- **Linux.** Tested under WSL 2, not on real servers or in a cloud. Red Hat's SELinux was not active there, so the step
+  for it in [install.md](install.md) comes from the documentation. Debian, Rocky, Oracle and Red Hat Enterprise Linux
+  itself were not tried, only their relatives Ubuntu and AlmaLinux.
+- **macOS.** The build script `packaging/macos/build.sh` is written and checked for consistency, but was not run (no Mac).
+- **Signatures.** None of the packages is code-signed; see `packaging/README.md`.
 - **Helm chart.** `helm lint` (Helm 4.3.3) passes for both single-node and scale-out values, with
   only the informational "icon is recommended" note. `helm template` output has not been reviewed,
   and the chart has not been installed on a test cluster.

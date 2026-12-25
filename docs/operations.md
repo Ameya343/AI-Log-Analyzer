@@ -56,10 +56,15 @@ ingest worker) and pick up changes within 30 seconds. Three settings limit what 
 
 ## 2. Install options
 
+[install.md](install.md) shows how to download and install ALA on Windows, Linux, Docker and a company server, with HTTPS
+and PostgreSQL. This chapter adds what you need for the source, for several servers and for Kubernetes.
+
 ### a) Python (VM, laptop, lab)
 
 ```bash
-pip install "ai-log-analyzer[postgres,cloud]"        # or: pip install -e ".[all]" from the source tree (adds LightGBM)
+git clone --branch v1.0.1 https://github.com/Ameya343/AI-Log-Analyzer.git && cd AI-Log-Analyzer
+python3 -m venv .venv && . .venv/bin/activate        # Python 3.11 or newer
+pip install ".[postgres,cloud]"                      # ALA is not on PyPI; ".[all]" also adds LightGBM
 export ALA_MASTER_KEY="$(ala keygen)"
 ala --config /etc/ala/ala.yaml tenant create acme --name "Acme Corp"
 ala --config /etc/ala/ala.yaml serve --with-connectors
@@ -83,8 +88,9 @@ Wireshark/tshark and give the ALA user capture rights on dumpcap only, not root.
 ### b) Docker (single node)
 
 ```bash
-docker build -t ala:1.0.0 .
-mkdir -p deploy/secrets && docker run --rm ala:1.0.0 keygen > deploy/secrets/ala_master_key
+docker build -t ala:1.0.1 .
+mkdir -p deploy/secrets && docker run --rm ala:1.0.1 keygen > deploy/secrets/ala_master_key
+chmod 700 deploy/secrets && chmod 644 deploy/secrets/ala_master_key     # ALA's user in the container must read the file
 cp deploy/ala.small.yaml deploy/ala.yaml            # starts as it is; ala.example.yaml explains every setting
 docker compose -f deploy/docker-compose.yml up -d
 docker compose -f deploy/docker-compose.yml exec ala ala user setup-code   # then open the console
@@ -187,8 +193,11 @@ Rules for scaling out:
   them. Expect new alerts in the first days. Look at **Detection rules**, sort out what is normal in your environment,
   and switch single rules off. To start without the community rules, set `pipeline.rule_packs: []`.
   The upgrade also installs `google-re2`, which has ready-made packages for Linux, macOS and Windows.
-- Single node: stop, upgrade, start. The engine lease (60 s) makes a new pod wait for its crashed
-  predecessor's lease to expire, so it never runs alongside it.
+- Single node: stop, upgrade, start. When ALA is stopped properly, it saves its detection state and the next start
+  takes over at once. After a crash, the engine lease (60 s) makes the next start wait until the old one has expired,
+  so two never run side by side.
+- **From 1.0.0:** its server ended without saving that state when systemd, Docker or Kubernetes stopped it, and an open
+  console page delayed the stop. 1.0.1 fixes both. The first start after 1.0.0 may still take a minute.
 - Scale-out: upgrade correlate, then detect, then ingest, then API. Detect workers snapshot state
   on shutdown and restore it on assignment, so a rolling restart loses nothing.
 - After upgrading ATT&CK (`ala mitre enterprise-attack.json`), the coverage view and rule tags

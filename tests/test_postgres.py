@@ -315,3 +315,23 @@ def test_the_last_administrator_stays_when_two_servers_overlap(tmp_path, pg_url)
     assert [u["username"] for u in second.list_users("default") if "admin" in u["roles"]] == ["boss-b"]
     second.close()
     first.close()
+
+
+def test_the_store_survives_a_restart_of_the_database_server(pg_url):
+    """Stopping ALA after the database had restarted failed on a dead connection: the state was lost, and the lease
+    stayed for a minute."""
+    from sqlalchemy import create_engine, text
+
+    from ala.store import Store
+    store, admin = Store(pg_url), create_engine(pg_url, isolation_level="AUTOCOMMIT")
+    try:
+        store.kv_set("_engine", "k", 1)
+        with admin.connect() as c:             # what a restart does to every open connection
+            ended = c.execute(text("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity "
+                                   "WHERE datname = current_database() AND pid <> pg_backend_pid()")).scalar()
+        assert ended >= 1
+        store.kv_set("_engine", "k", 2)
+        assert store.kv_get("_engine", "k") == 2
+    finally:
+        store.close()
+        admin.dispose()

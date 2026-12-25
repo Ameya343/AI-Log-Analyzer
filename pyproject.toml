@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-log-analyzer"
-version = "1.0.0"
+version = "1.0.1"
 description = "ALA: explainable, MITRE ATT&CK-aware log, network and IDS analysis engine for Splunk, Wazuh and Elastic"
 readme = "README.md"
 license = "MIT"

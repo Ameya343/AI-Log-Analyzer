@@ -73,8 +73,8 @@ ALA has none for, a warning above the answer says so.
 
 ## Claude (Anthropic API)
 
-Install the extra: `pip install "ai-log-analyzer[cloud]"`. The container image already includes
-it.
+The Linux packages and the container image include what it needs. In a copy of the source, install it with
+`pip install ".[cloud]"`.
 
 ```yaml
 llm:

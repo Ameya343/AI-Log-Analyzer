@@ -156,18 +156,25 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print(f"\n  No accounts exist yet. Open {url} and create the administrator with this setup code:\n\n"
               f"      {code}\n\n  Anyone with this code can take over this server until you have done so.\n",
               file=sys.stderr, flush=True)
+    # systemd, Docker and Kubernetes stop a server with SIGTERM. uvicorn shuts down, then repeats the signal, and that
+    # would end the process before "finally". As an interrupt, uvicorn.run catches it, like Ctrl+C.
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         uvicorn.run(app, host=host, port=port, ssl_certfile=s.api.tls_cert, ssl_keyfile=s.api.tls_key,
-                    server_header=False, proxy_headers=False, log_level=args.log_level.lower())
+                    server_header=False, proxy_headers=False, log_level=args.log_level.lower(),
+                    timeout_graceful_shutdown=5)      # an open console page keeps its connection for an hour
     finally:
         stop.set()
-        maint.close()
-        if runner:
-            runner.stop()
-        ctx.engine.flush()
-        ctx.engine.snapshot()
-        if lease:
-            lease.release()
+        try:
+            maint.close()
+            if runner:
+                runner.stop()
+            ctx.engine.flush()
+            ctx.engine.snapshot()
+        finally:                 # whatever fails above, the next start must not wait for the lease to expire
+            if lease:
+                lease.release()
     return 0
 
 

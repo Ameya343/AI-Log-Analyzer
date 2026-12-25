@@ -12,6 +12,7 @@ demo-data/
 # never publish these: private keys (ALA's master key too), the secrets of the Docker set-ups, local settings
 *.key
 secrets/
+/deploy/ala.yaml
 *.lic
 .env
 # a private record of the conversation about this project

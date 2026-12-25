@@ -36,9 +36,120 @@ roles need, was switched off.
 | 2:16 | Your verdict | 3:34 | Change history |
 | 2:25 | AI summary | | |
 
-## Quick start (5 minutes, no SIEM needed)
+## Download and install
+
+Get the files from the [release page](https://github.com/Ameya343/AI-Log-Analyzer/releases/latest). You need no Python,
+no account and no licence key.
+
+| Your system | Take | Then |
+|---|---|---|
+| Windows 11 | `ALA-Setup-1.0.1.exe` | [open it](docs/install.md#windows); no administrator rights needed |
+| Ubuntu 22.04+, Debian 12+ | `ala_1.0.1_amd64.deb` | [install it with `apt`](docs/install.md#ubuntu-and-debian) |
+| Red Hat, AlmaLinux, Rocky, Oracle Linux 9+ | `ala-1.0.1-1.x86_64.rpm` | [install it with `dnf`](docs/install.md#red-hat-almalinux-rocky-and-oracle-linux) |
+| Another Linux, or no administrator rights | `ala-1.0.1-linux-x86_64.tar.gz` | [unpack and start it](docs/install.md#any-linux-without-administrator-rights) |
+| Docker | the source | [build and start the container](docs/install.md#docker) |
+| A company server | the `.deb` or `.rpm`, or Docker | [service, HTTPS, PostgreSQL, backups](docs/install.md#company-server) |
+
+### Windows
+
+Download `ALA-Setup-1.0.1.exe`, open it, and leave **Start ALA now** ticked. A window shows a setup code. Windows may
+warn you first, because the file is not code-signed yet: choose **More info**, then **Run anyway**.
+
+### Linux
+
+Ubuntu and Debian:
 
 ```bash
+VERSION=1.0.1
+FROM=https://github.com/Ameya343/AI-Log-Analyzer/releases/download/v$VERSION
+curl -fLO "$FROM/ala_${VERSION}_amd64.deb"
+curl -fLO "$FROM/SHA256SUMS-linux.txt"
+sha256sum --check --ignore-missing SHA256SUMS-linux.txt &&
+  sudo apt install "./ala_${VERSION}_amd64.deb"
+```
+
+Red Hat, AlmaLinux, Rocky and Oracle Linux:
+
+```bash
+VERSION=1.0.1
+FROM=https://github.com/Ameya343/AI-Log-Analyzer/releases/download/v$VERSION
+curl -fLO "$FROM/ala-${VERSION}-1.x86_64.rpm"
+curl -fLO "$FROM/SHA256SUMS-linux.txt"
+sha256sum --check --ignore-missing SHA256SUMS-linux.txt &&
+  sudo dnf install "./ala-${VERSION}-1.x86_64.rpm"
+```
+
+It installs only if `sha256sum` answers `OK`, which means that the file arrived complete. Then, on all of them, start ALA
+and ask for the setup code:
+
+```bash
+sudo systemctl enable --now ala
+sudo ala user setup-code
+```
+
+### Docker
+
+You need Docker with the Compose plugin, and Git. There is no finished image to pull yet, so Docker builds it on your
+computer, which takes a few minutes. On Windows, use Git Bash.
+
+```bash
+git clone --branch v1.0.1 https://github.com/Ameya343/AI-Log-Analyzer.git
+cd AI-Log-Analyzer
+docker build -t ala:1.0.1 .
+mkdir -p deploy/secrets
+docker run --rm ala:1.0.1 keygen > deploy/secrets/ala_master_key
+chmod 700 deploy/secrets && chmod 644 deploy/secrets/ala_master_key
+cp deploy/ala.small.yaml deploy/ala.yaml
+docker compose -f deploy/docker-compose.yml up -d --wait
+docker compose -f deploy/docker-compose.yml exec ala ala user setup-code
+```
+
+The last command shows the setup code.
+
+### Company server
+
+Install the `.deb` or `.rpm` as above. ALA then runs as a system service with its own user, without root rights, and
+starts at every boot. The server needs no internet connection.
+
+| What | Where |
+|---|---|
+| Settings | `/etc/ala/ala.yaml`, then `sudo systemctl restart ala` |
+| Master key | `/etc/ala/ala.env`. Keep a copy in a safe place: without it, nobody can read the data |
+| Data | `/var/lib/ala` |
+| Messages | `journalctl -u ala` |
+
+ALA answers on the server itself only, until you set up HTTPS. The guide has ready settings for
+[HTTPS with nginx](docs/install.md#https-so-that-others-can-open-the-console),
+[PostgreSQL](docs/install.md#postgresql-instead-of-sqlite), [backups](docs/install.md#back-up) and
+[updates](docs/install.md#update). For several servers with Kafka, or Kubernetes, see
+[docs/operations.md](docs/operations.md).
+
+### First sign-in
+
+1. Open http://127.0.0.1:8443 on the same computer, choose **First administrator**, and enter the setup code with a
+   username, an e-mail address and a password.
+2. Sign in. The first time, an administrator scans a QR code with Google Authenticator (or another
+   authenticator app) to set up two-factor sign-in.
+3. Connect your logs under **Integrations**.
+4. Add your colleagues under **Users**. Choose a role for each, such as *SOC Analyst L1*. ALA shows a
+   temporary password once; at the first sign-in they replace it with their own.
+
+Only administrators create users and roles, and an organisation has at most two administrators. Compare the
+built-in roles, or make your own, under **Roles**. On a server shared by several organisations, the separate
+`platform_admin` role creates organisations. Accounts can also be created from the command line with
+`ala user create`.
+
+Until you have set up HTTPS, use Chrome, Edge or Firefox. ALA's cookies are marked `Secure`, and Safari
+doesn't accept those over HTTP, even from your own machine.
+
+## Run from the source
+
+For developers, and for a quick look with simulated attacks. It takes about five minutes and needs Git, Python 3.11 or
+newer, and no SIEM.
+
+```bash
+git clone https://github.com/Ameya343/AI-Log-Analyzer.git
+cd AI-Log-Analyzer
 python -m venv .venv
 . .venv/bin/activate              # Windows: .venv\Scripts\activate
 pip install -e .                  # add [shap,postgres,kafka,cloud] as needed; [ml] adds optional LightGBM
@@ -50,22 +161,8 @@ ala --data-dir demo-data --dev demo --train --pcap
 ala --data-dir demo-data --dev serve
 ```
 
-Use the same `--data-dir` in every step, or the console opens on empty data. Then:
-
-1. Open http://127.0.0.1:8443, choose **First administrator**, and enter the setup code with a
-   username, an e-mail address and a password.
-2. Sign in. The first time, an administrator scans a QR code with Google Authenticator (or another
-   authenticator app) to set up two-factor sign-in.
-3. Add your colleagues under **Users**. Choose a role for each, such as *SOC Analyst L1*. ALA shows a
-   temporary password once; at the first sign-in they replace it with their own.
-
-Only administrators create users and roles, and an organisation has at most two administrators. Compare the
-built-in roles, or make your own, under **Roles**. On a server shared by several organisations, the separate
-`platform_admin` role creates organisations. Accounts can also be created from the command line with
-`ala user create`.
-
-Use Chrome, Edge or Firefox for this plain-HTTP trial. ALA's cookies are marked `Secure`, and Safari
-doesn't accept those over HTTP, even from your own machine.
+Use the same `--data-dir` in every step, or the console opens on empty data. Then go on with the
+[first sign-in](#first-sign-in).
 
 `--dev` generates a local master key in the data directory and relaxes production checks.
 Never use it in production. Production needs `ALA_MASTER_KEY` (create one with `ala keygen`) and a
@@ -91,7 +188,7 @@ config file. Start from [deploy/ala.example.yaml](deploy/ala.example.yaml).
 | Compliance | Framework packs with automated checks, signed auditor reports, an auditor role, breach workflow tasks, and retention floors set by each framework. |
 | Accounts | Only administrators, at most two, create users and roles. 12 built-in roles for people, and custom roles made from 28 privileges plus rules, such as the highest severity a role may close. New users get a temporary password. Usernames, e-mail addresses and password hashes are encrypted with keys protected by post-quantum cryptography (ML-KEM-1024 with X25519); passwords themselves are never stored. |
 | Security of ALA itself | See [docs/security.md](docs/security.md). It covers secrets by reference, per-tenant keys, field encryption, pseudonymisation, MFA, lockout, rate limits, SSRF guards, prompt-injection hardening, a logs-only gate for everything fetched from other systems, signed models, a tamper-evident audit log and a non-root read-only container. |
-| Installers | One PyInstaller spec builds compiled-bytecode binaries for Windows (`.exe` + Inno Setup), macOS (`.app`/`.dmg`) and Linux (`.deb`/AppImage), plus the Docker image. See [packaging/README.md](packaging/README.md). |
+| Installers | One PyInstaller spec builds compiled-bytecode binaries for Windows (`.exe` + Inno Setup), macOS (`.app`/`.dmg`) and Linux (`.deb`, `.rpm`, `.tar.gz`), plus the Docker image. See [packaging/README.md](packaging/README.md). |
 
 ## Command line
 
@@ -120,9 +217,9 @@ The REST API is under `/api/v1`. Interactive API docs are at `/api/docs`, and th
 
 | Document | For |
 |---|---|
-| [docs/SRS-v2-addendum.md](docs/SRS-v2-addendum.md) | Decisions on the SRS open questions, new requirements and a traceability matrix |
+| [docs/install.md](docs/install.md) | Download and install on Windows, Linux, Docker and company servers; update, back up, uninstall |
 | [docs/architecture.md](docs/architecture.md) | The pipeline, data model, scale-out design and failure semantics |
-| [docs/operations.md](docs/operations.md) | Install, configure, deploy (Docker, Compose, Helm), scale, back up and upgrade |
+| [docs/operations.md](docs/operations.md) | Configure, deploy (Docker, Compose, Helm), scale, back up and upgrade |
 | [docs/console.md](docs/console.md) | Users and roles, asking the orchestrator, integrations, attack patterns, change history and rollback |
 | [docs/cloud.md](docs/cloud.md) | Connecting clouds and cloud services, and how their logs are analysed |
 | [docs/siem.md](docs/siem.md) | Creating dashboards, alerts and rules in Splunk, Elastic, OpenSearch and Wazuh |
@@ -135,6 +232,8 @@ The REST API is under `/api/v1`. Interactive API docs are at `/api/docs`, and th
 | [docs/licensing.md](docs/licensing.md) | What the MIT licence allows, and the terms of the parts made by others |
 | [packaging/README.md](packaging/README.md) | Building the Windows/macOS/Linux installers and the Docker image |
 | [docs/testing.md](docs/testing.md) | How to run the tests, what they cover, and current results |
+| [docs/ml-eval.md](docs/ml-eval.md) | How accurate the ML models are on simulated attacks, known and unknown |
+| [docs/SRS-v2-addendum.md](docs/SRS-v2-addendum.md) | Decisions on the SRS open questions, new requirements and a traceability matrix |
 | [integrations/README.md](integrations/README.md) | Installing the Splunk, Wazuh, Elastic, OpenSearch and Wireshark packs |
 
 ## Honest limits
@@ -148,9 +247,9 @@ The REST API is under `/api/v1`. Interactive API docs are at `/api/docs`, and th
 - **Live integrations:** the cloud connections, the SIEM dashboards and packs, Kafka bus and Helm chart are written to
   each product's documentation and checked against stand-ins, not on live systems. See
   [docs/testing.md](docs/testing.md) for exactly what was and was not run against live systems.
-- **Installers:** the Windows `.exe` and the Docker image were built and run here. The macOS and Linux build
-  scripts are written and consistency-checked but not run (no Mac, no Linux desktop), and no package is
-  code-signed yet. See [packaging/README.md](packaging/README.md).
+- **Installers:** the Windows installer was tested on Windows 11, the Linux packages on Ubuntu 22.04 and AlmaLinux 9
+  (under WSL), and the Docker image on Ubuntu. The macOS build script has not been run (no Mac). No file is code-signed
+  yet. See [packaging/README.md](packaging/README.md).
 
 ## Contributing
 

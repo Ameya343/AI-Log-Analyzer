@@ -33,6 +33,8 @@ def clean_environment(monkeypatch):
     (["user", "list"], "security: {master_key: 'file:/no/such/key'}\n", ["secret file not found", "key"]),
     (["user", "list"], OUTPUT % "/no/such/ca.pem", ["ca_file", "ca.pem", "does not exist"]),
     (["user", "list"], OUTPUT % "{here}/ala.yaml", ["ca_file", "holds no certificate"]),
+    (["user", "list"], "store: {url: 'postgresql+psycopg://ala@127.0.0.1:1/ala'}\n", ["store.url", "cannot open the database"]),
+    (["serve"], "store: {url: 'postgres://ala@127.0.0.1/ala'}\n", ["store.url", "cannot open the database"]),
     (["serve"], "api: {tls_cert: /no/such/tls.crt}\n", ["api.tls_cert", "tls.crt", "does not exist"]),
     (["serve", "--with-connectors"],
      "connectors: [{id: es, type: elastic, source_type: ecs, params: {url: 'https://es.example.org', index: 'logs-*', ca_file: /no/such/es.pem}}]\n",
@@ -104,3 +106,111 @@ def test_the_health_check_leaves_no_warnings():
     code = json.loads(check[check.index("["):])
     assert code[:2] == ["python", "-c"]
     compile(code[2], "health check", "exec")
+
+
+# ---------------------------------------------------------------------- stopping
+STOPPED_BY_A_SERVICE_MANAGER = r'''
+import contextlib, io, re, signal, sys, threading, time
+import httpx
+from ala.cli import main
+data, port = sys.argv[1], sys.argv[2]
+base = ["--dev", "--data-dir", data, "--log-level", "WARNING"]
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    main([*base, "token", "create", "--name", "t", "--roles", "soc_l1"])
+token = re.search(r"ala_[\w-]{30,}", out.getvalue())[0]
+
+def stop_with_an_open_page():
+    url = f"http://127.0.0.1:{port}/api/v1"
+    for _ in range(300):
+        try:
+            if httpx.get(url + "/health").status_code == 200:
+                break
+        except httpx.HTTPError:
+            time.sleep(0.1)
+    with contextlib.suppress(httpx.HTTPError), httpx.stream("GET", url + "/stream", timeout=60,
+                                                            headers={"Authorization": f"Bearer {token}"}) as r:
+        assert r.status_code == 200, r.status_code
+        print("OPEN", flush=True)
+        signal.raise_signal(signal.SIGTERM)          # what systemd, Docker and Kubernetes send
+        for _ in r.iter_raw():
+            pass
+
+threading.Thread(target=stop_with_an_open_page, daemon=True).start()
+print("RETURNED", main([*base, "serve", "--port", port]), flush=True)
+'''
+
+
+def test_a_failure_while_stopping_still_releases_the_lease(tmp_path, monkeypatch):
+    """Otherwise the next start waits a minute for a lease that nobody holds."""
+    import signal
+
+    import uvicorn
+
+    from ala.pipeline.engine import Engine
+    from ala.pipeline.lease import LEASE_KEY
+    from ala.store import Store
+    held = []
+
+    def run(*_, **__):
+        held.append(store.kv_get("_engine", LEASE_KEY)["owner"])
+
+    def broken(self):
+        raise RuntimeError("the database is gone")
+    monkeypatch.setattr(uvicorn, "run", run)
+    monkeypatch.setattr(Engine, "snapshot", broken)
+    before = signal.getsignal(signal.SIGTERM)
+    store = Store(f"sqlite:///{tmp_path / 'd' / 'ala.db'}")
+    try:
+        with pytest.raises(RuntimeError, match="the database is gone"):
+            main(["--dev", "--data-dir", str(tmp_path / "d"), "serve"])
+        assert held[0] and store.kv_get("_engine", LEASE_KEY)["owner"] is None
+    finally:
+        signal.signal(signal.SIGTERM, before)
+        store.close()
+
+
+def test_a_command_next_to_the_first_start_does_not_collide(tmp_path, monkeypatch):
+    """`ala user setup-code` right after the first `systemctl start ala`: both create the first organisation."""
+    from ala.context import AppContext
+    from ala.store import Store
+    s = load_settings(environ={}, overrides={"data_dir": str(tmp_path)})
+    look, looked = Store.get_tenant, []
+
+    def too_early(self, tenant):
+        looked.append(tenant)
+        if len(looked) > 1:
+            return look(self, tenant)
+        self.create_tenant(tenant, "made by the other process")        # between our look and our insert
+        return None
+    monkeypatch.setattr(Store, "get_tenant", too_early)
+    ctx = AppContext(s)
+    try:
+        assert [t["name"] for t in ctx.store.list_tenants()] == ["made by the other process"]
+    finally:
+        ctx.close()
+
+
+def test_serve_tidies_up_when_a_service_manager_stops_it(tmp_path):
+    """uvicorn repeats the signal after its own shutdown. That ended the process before the detection state was saved
+    and the lease released, so every restart waited up to a minute. An open console page kept it from stopping for up to an hour."""
+    import os
+    import socket
+    import subprocess
+    import sys
+
+    from ala.pipeline.lease import LEASE_KEY
+    from ala.store import Store
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONIOENCODING": "utf-8"}
+    p = subprocess.run([sys.executable, "-c", STOPPED_BY_A_SERVICE_MANAGER, str(tmp_path / "d"), str(port)],
+                       capture_output=True, text=True, env=env, timeout=60)
+    assert "OPEN" in p.stdout, p.stderr[-2000:]
+    assert "RETURNED 0" in p.stdout and p.returncode == 0, (p.returncode, p.stderr[-2000:])
+    store = Store(f"sqlite:///{tmp_path / 'd' / 'ala.db'}")
+    try:
+        assert store.kv_get("_engine", LEASE_KEY)["owner"] is None
+    finally:
+        store.close()

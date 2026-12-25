@@ -28,7 +28,7 @@ def read(p: Path) -> str:
     "pyi/entry.py", "pyi/ala.spec", "common/ala.release.yaml", "README.md",
     "windows/build.ps1", "windows/ala.iss", "windows/ala.yaml",
     "macos/build.sh",
-    "linux/build.sh", "linux/ala.service", "linux/ala.desktop",
+    "linux/build.sh", "linux/ala.service", "linux/ala-command.sh", "linux/postinst.sh", "linux/prerm.sh",
     "docker/compose.yaml",
 ])
 def test_packaging_file_present(rel):
@@ -82,10 +82,51 @@ def test_posix_scripts_are_strict_bash():
         assert "set -euo pipefail" in read(PKG / s)
 
 
-def test_linux_build_makes_deb_and_appimage():
+def test_linux_build_makes_deb_rpm_archive_and_checksums():
     src = read(PKG / "linux" / "build.sh")
-    assert "dpkg-deb" in src and "appimagetool" in src
-    assert "ala.service" in src
+    for word in ("dpkg-deb --build", "rpmbuild -bb", ".tar.gz", "SHA256SUMS-linux.txt"):
+        assert word in src
+    for file in ("ala.service", "ala-command.sh", "postinst.sh", "prerm.sh"):
+        assert f"packaging/linux/{file}" in src
+    # an upgrade must not replace the administrator's settings
+    assert "%config(noreplace) /etc/ala/ala.yaml" in src and '/etc/ala/ala.yaml > "$pkg/DEBIAN/conffiles"' in src
+
+
+def test_shell_scripts_have_linux_line_ends():
+    """With Windows line ends, a script ends at once on Linux with "bad interpreter"."""
+    for p in PKG.rglob("*.sh"):
+        data = p.read_bytes()
+        assert data.startswith(b"#!") and b"\r" not in data, p
+
+
+def test_linux_package_keeps_the_key_to_root_and_starts_nothing_by_itself():
+    post, pre = read(PKG / "linux" / "postinst.sh"), read(PKG / "linux" / "prerm.sh")
+    assert "umask 077" in post and "[ ! -e /etc/ala/ala.env ]" in post        # an upgrade keeps the old key
+    assert "install -d -o ala -g ala -m 0750 /var/lib/ala" in post
+    started = [x.strip() for x in post.splitlines() if x.strip().startswith("systemctl")]
+    assert started == ["systemctl daemon-reload", "systemctl try-restart ala"]  # try-restart: only if it was running
+    assert "remove|0)" in pre and "rm " not in pre                            # removing the package keeps data and key
+
+
+def test_the_command_of_the_linux_package_never_runs_ala_as_root():
+    command = read(PKG / "linux" / "ala-command.sh")
+    assert 'exec runuser -u ala -- /opt/ala/ala "$@"' in command
+
+
+def test_one_version_everywhere():
+    import ala
+    version = tomllib.loads(read(ROOT / "pyproject.toml"))["project"]["version"]
+    assert ala.__version__ == version
+    chart = yaml.safe_load(read(ROOT / "deploy/helm/ala/Chart.yaml"))
+    assert chart["version"] == chart["appVersion"] == version
+    assert f'#define MyAppVersion "{version}"' in read(PKG / "windows" / "ala.iss")
+    assert f'"CFBundleShortVersionString": "{version}"' in read(PKG / "pyi" / "ala.spec")
+    texts = {f: read(ROOT / f) for f in ("README.md", "Dockerfile", "docs/install.md", "docs/operations.md", "deploy/docker-compose.yml",
+                                         "deploy/docker-compose.scale.yml", "packaging/docker/compose.yaml")}
+    named = {(f, v) for f, t in texts.items()
+             for v in re.findall(r"(?:\bala:|\bala[-_]|ALA-Setup-|AI-Log-Analyzer(?:\.git)?[@#]v|--branch v|\bVERSION=)(\d+\.\d+\.\d+)", t)}
+    assert {f for f, _ in named} >= set(texts) - {"README.md"}, "a file no longer names the version this way"
+    assert {v for _, v in named} == {version}, named
 
 
 # --------------------------------------------------------------------------- Inno Setup
@@ -221,14 +262,17 @@ def test_no_private_key_under_src():
             assert "PRIVATE" not in p.read_text(errors="ignore"), f"a private key is under src/: {p}"
 
 
-def test_git_leaves_private_keys_out():
-    assert "*.key" in read(ROOT / ".gitignore").splitlines()
+def test_git_leaves_private_keys_and_local_settings_out():
+    """The Docker steps make the key and the settings file inside the copy of the repository."""
+    ignored = read(ROOT / ".gitignore").splitlines()
+    assert {"*.key", "secrets/", "/deploy/ala.yaml", ".env"} <= set(ignored)
 
 
 # --------------------------------------------------------------------------- systemd hardening
 def test_systemd_unit_is_hardened():
     unit = read(PKG / "linux" / "ala.service")
-    for directive in ("NoNewPrivileges=true", "ProtectSystem=strict", "User=ala", "ExecStart=/opt/ala/ala serve"):
+    for directive in ("NoNewPrivileges=true", "ProtectSystem=strict", "User=ala", "ExecStart=/opt/ala/ala serve",
+                      "StateDirectoryMode=0750", "UMask=0027"):     # without these, every user could read the data
         assert directive in unit
 
 

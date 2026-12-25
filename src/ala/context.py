@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from sqlalchemy.exc import ArgumentError, IntegrityError, OperationalError
 
-from .config import Settings
+from .config import ConfigError, Settings
 from .detect.ml import ModelSet
 from .detect.sigma import load_rules
 from .detect.sigma.pack import load_packs, silence_referenced
@@ -77,7 +78,7 @@ class AppContext:
         self.keys = keys or KeyManager.from_reference(
             settings.security.master_key, data_dir=self.data_dir,
             allow_generated=settings.security.allow_generated_key or settings.environment == "dev")
-        self.store = store or Store(self._store_url(settings), echo=settings.store.echo, keys=self.keys)
+        self.store = store or self._open_store(settings)
         self.audit = AuditLog(self.store, self.keys)
         self.attack = load_attack(self.data_dir)
         self.synchronous_writers = not start_writers
@@ -112,6 +113,13 @@ class AppContext:
         self.ensure_default_tenant()
 
     # ---------------------------------------------------------------- helpers
+    def _open_store(self, settings: Settings) -> Store:
+        try:
+            return Store(self._store_url(settings), echo=settings.store.echo, keys=self.keys)
+        except (ArgumentError, ImportError, OperationalError) as exc:     # wrong address or password, server is down
+            why = str(getattr(exc, "orig", None) or exc).strip().splitlines()[0]
+            raise ConfigError(f"store.url: cannot open the database: {why}") from exc
+
     @classmethod
     def _store_url(cls, settings: Settings) -> str:
         url = settings.store_url()
@@ -177,7 +185,11 @@ class AppContext:
     def ensure_default_tenant(self) -> None:
         tid = self.settings.default_tenant
         if self.store.get_tenant(tid) is None:
-            self.store.create_tenant(tid, "Default organisation" if self.settings.mode == "single" else tid)
+            try:
+                self.store.create_tenant(tid, "Default organisation" if self.settings.mode == "single" else tid)
+            except IntegrityError:       # a second process was faster, such as a command next to the starting server
+                if self.store.get_tenant(tid) is None:
+                    raise
 
     def models_for(self, tenant: str | None) -> ModelSet:
         gen = self.registry.generation

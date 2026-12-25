@@ -1,5 +1,5 @@
 ; Inno Setup script for ALA (AI Log Analyzer).
-; Build with:  iscc /DMyAppVersion=1.0.0 packaging\windows\ala.iss
+; Build with:  iscc /DMyAppVersion=1.0.1 packaging\windows\ala.iss
 ; Produces:    dist\ALA-Setup-<version>.exe
 ; Run packaging\windows\build.ps1 first so dist\ala\ exists (it also calls iscc).
 ;
@@ -7,7 +7,7 @@
 ; database and the master key stay in that person's own profile, where other users of the computer cannot read them.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.0.1"
 #endif
 #define MyAppName "AI Log Analyzer"
 #define MyAppExe "ala.exe"

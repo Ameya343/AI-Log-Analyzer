@@ -1,9 +1,11 @@
 # Single node: API, analyst console, connectors and detection in one container (SQLite on a volume).
 #
-#   mkdir -p deploy/secrets && docker run --rm ala:1.0.0 keygen > deploy/secrets/ala_master_key
+#   docker build -t ala:1.0.1 .
+#   mkdir -p deploy/secrets && docker run --rm ala:1.0.1 keygen > deploy/secrets/ala_master_key
+#   chmod 700 deploy/secrets && chmod 644 deploy/secrets/ala_master_key     # ALA's user in the container must read the file
 #   cp deploy/ala.small.yaml deploy/ala.yaml          # starts as it is; ala.example.yaml explains every setting
-#   docker compose -f deploy/docker-compose.yml up -d --build
-#   docker compose -f deploy/docker-compose.yml exec ala ala user create --username admin --roles admin
+#   docker compose -f deploy/docker-compose.yml up -d
+#   docker compose -f deploy/docker-compose.yml exec ala ala user setup-code   # then open http://127.0.0.1:8443
 #
 # Optional profiles:  --profile llm (local Ollama)   --profile mail (Mailpit test inbox on :8025)
 name: ala
@@ -11,7 +13,7 @@ name: ala
 services:
   ala:
     build: {context: .., dockerfile: Dockerfile}
-    image: ala:1.0.0
+    image: ala:1.0.1
     command: ["serve", "--host", "0.0.0.0", "--port", "8443", "--with-connectors"]
     environment:
       ALA__SECURITY__MASTER_KEY: file:/run/secrets/ala_master_key

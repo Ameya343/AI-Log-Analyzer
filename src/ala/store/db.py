@@ -513,6 +513,8 @@ class Store:
             path = url.split("///", 1)[-1]
             if path and path != ":memory:":
                 Path(path).parent.mkdir(parents=True, exist_ok=True)
+        else:
+            kw["pool_pre_ping"] = True       # after a restart of the database server, the old connections are dead
         self.url = url
         self.engine: Engine = create_engine(url, **kw)
         if url.startswith("sqlite"):

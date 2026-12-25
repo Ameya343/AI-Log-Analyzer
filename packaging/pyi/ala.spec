@@ -3,7 +3,7 @@
 
     Windows : dist/ala/ala.exe            (Inno Setup wraps this into ALA-Setup-<ver>.exe)
     macOS   : dist/ala/ala  + dist/ALA.app (packaging/macos/build.sh makes the .dmg)
-    Linux   : dist/ala/ala                 (packaging/linux/build.sh makes AppImage/.deb)
+    Linux   : dist/ala/ala                 (packaging/linux/build.sh makes .deb, .rpm and .tar.gz)
 
 Run from the project root, e.g.  pyinstaller packaging/pyi/ala.spec --noconfirm
 Optional extras (off by default to keep the binary lean and free of the LightGBM advisory):
@@ -39,10 +39,10 @@ hiddenimports += ["uvicorn.logging", "uvicorn.loops.auto", "uvicorn.protocols.ht
 # --- optional extras, only when asked for (each adds weight / native libs)
 _extras = {e.strip() for e in os.environ.get("ALA_PYI_EXTRAS", "").split(",") if e.strip()}
 _EXTRA_MODS = {"ml": ["lightgbm"], "shap": ["shap"], "kafka": ["confluent_kafka"],
-               "postgres": ["psycopg"], "cloud": ["anthropic"]}   # dialect is always bundled above
+               "postgres": ["psycopg", "psycopg_binary"], "cloud": ["anthropic"]}   # dialect is always bundled above
 for _name in _extras:
     for _mod in _EXTRA_MODS.get(_name, []):
-        hiddenimports.append(_mod)
+        hiddenimports += [_mod, *collect_submodules(_mod)]   # psycopg picks its driver while it runs
         try:
             datas += collect_data_files(_mod)
         except Exception:
@@ -87,6 +87,6 @@ coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas, strip=False, upx=False, nam
 if sys.platform == "darwin":
     app = BUNDLE(
         coll, name="ALA.app", icon=None, bundle_identifier="com.ala.loganalyzer",
-        info_plist={"CFBundleShortVersionString": "1.0.0", "NSHighResolutionCapable": True,
+        info_plist={"CFBundleShortVersionString": "1.0.1", "NSHighResolutionCapable": True,
                     "LSBackgroundOnly": False},
     )

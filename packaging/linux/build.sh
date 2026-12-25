@@ -4,10 +4,12 @@
 #     packaging/linux/build.sh
 # Outputs:
 #     dist/ala/ala                       one-folder application
-#     dist/ALA-<version>-x86_64.AppImage (if appimagetool is present)
+#     dist/ala-<version>-linux-<arch>.tar.gz
 #     dist/ala_<version>_amd64.deb       (if dpkg-deb is present)
+#     dist/ala-<version>-1.<arch>.rpm    (if rpmbuild is present)
 #
-# A throwaway build venv is used. Set ALA_PYI_EXTRAS=cloud,postgres,kafka to include optional features.
+# A throwaway build venv is used. PYTHON names the Python to use (3.11 or newer). ALA_PYI_EXTRAS chooses the optional
+# features; a server gets PostgreSQL, Kafka and the Claude API unless it says otherwise.
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/../.." && pwd)"
 root="$PWD"
@@ -18,10 +20,11 @@ arch="$(uname -m)"
 echo "version: $version  arch: $arch"
 
 bdir="$(mktemp -d)/venv"
-python3 -m venv "$bdir"
+"${PYTHON:-python3}" -m venv "$bdir"
 py="$bdir/bin/python"
 "$py" -m pip install --upgrade pip wheel >/dev/null
-if [[ -n "${ALA_PYI_EXTRAS:-}" ]]; then "$py" -m pip install ".[${ALA_PYI_EXTRAS}]"; else "$py" -m pip install "."; fi
+export ALA_PYI_EXTRAS="${ALA_PYI_EXTRAS-cloud,postgres,kafka}"
+if [[ -n "$ALA_PYI_EXTRAS" ]]; then "$py" -m pip install ".[${ALA_PYI_EXTRAS}]"; else "$py" -m pip install "."; fi
 "$py" -m pip install "pyinstaller>=6.6"
 
 rm -rf build dist
@@ -33,53 +36,86 @@ echo "smoke-testing the frozen binary..."
 "$root/dist/ala/ala" --version
 "$root/dist/ala/ala" keygen >/dev/null
 echo "  CLI runs."
-packaging/common/serve_smoke.sh "$root/dist/ala/ala"   # start the server and hit /api/v1/health
+bash packaging/common/serve_smoke.sh "$root/dist/ala/ala"   # start the server and hit /api/v1/health
 
-# ---- .deb (dpkg-deb) -----------------------------------------------------------------------------
-if command -v dpkg-deb >/dev/null 2>&1; then
+# ---- plain archive: runs from any folder, without root ----------------------------------------------
+tar -C "$root/dist" -czf "$root/dist/ala-${version}-linux-${arch}.tar.gz" ala
+
+# ---- the files both packages install ----------------------------------------------------------------
+# the program needs at least the C library of the system it was built on
+glibc="$(getconf GNU_LIBC_VERSION | cut -d' ' -f2)"
+summary="Explainable, ATT&CK-aware log, network and IDS analysis"
+home="https://github.com/Ameya343/AI-Log-Analyzer"
+tree="$(mktemp -d)/tree"
+mkdir -p "$tree/opt/ala" "$tree/usr/bin" "$tree/etc/ala" "$tree/usr/lib/systemd/system"
+cp -a "$root/dist/ala/." "$tree/opt/ala/"
+install -m 0755 packaging/linux/ala-command.sh "$tree/usr/bin/ala"
+install -m 0644 packaging/common/ala.release.yaml "$tree/etc/ala/ala.yaml"
+install -m 0644 packaging/linux/ala.service "$tree/usr/lib/systemd/system/ala.service"
+chmod -R go-w,a+rX "$tree"
+
+# ---- .deb (Debian, Ubuntu) ----------------------------------------------------------------------------
+if command -v dpkg-deb >/dev/null 2>&1 && [[ "$arch" == x86_64 ]]; then
   echo "building .deb..."
-  pkg="$(mktemp -d)/ala_${version}_amd64"
-  mkdir -p "$pkg/DEBIAN" "$pkg/opt/ala" "$pkg/usr/bin" "$pkg/etc/ala" "$pkg/lib/systemd/system"
-  cp -a "$root/dist/ala/." "$pkg/opt/ala/"
-  ln -s /opt/ala/ala "$pkg/usr/bin/ala"
-  cp packaging/common/ala.release.yaml "$pkg/etc/ala/ala.yaml"
-  cp packaging/linux/ala.service "$pkg/lib/systemd/system/ala.service"
+  pkg="$(mktemp -d)/deb"
+  cp -a "$tree" "$pkg"
+  mkdir "$pkg/DEBIAN"
   cat > "$pkg/DEBIAN/control" <<EOF
 Package: ala
 Version: ${version}
 Section: admin
 Priority: optional
 Architecture: amd64
-Maintainer: ALA <noreply@example.com>
-Description: AI Log Analyzer - explainable, ATT&CK-aware log, network and IDS analysis
- Offline, self-hosted detection engine with a web console and SIEM integration.
+Depends: libc6 (>= ${glibc}), passwd, util-linux
+Homepage: ${home}
+Maintainer: Ameya343 <150920745+Ameya343@users.noreply.github.com>
+Description: ${summary}
+ Self-hosted detection engine with a web console and SIEM integration.
 EOF
-  cat > "$pkg/DEBIAN/conffiles" <<EOF
-/etc/ala/ala.yaml
-EOF
+  echo /etc/ala/ala.yaml > "$pkg/DEBIAN/conffiles"
+  install -m 0755 packaging/linux/postinst.sh "$pkg/DEBIAN/postinst"
+  install -m 0755 packaging/linux/prerm.sh "$pkg/DEBIAN/prerm"
   dpkg-deb --build --root-owner-group "$pkg" "$root/dist/ala_${version}_amd64.deb"
 else
   echo "dpkg-deb not found - skipping .deb."
 fi
 
-# ---- AppImage (appimagetool) ---------------------------------------------------------------------
-if command -v appimagetool >/dev/null 2>&1; then
-  echo "building AppImage..."
-  ad="$(mktemp -d)/ALA.AppDir"
-  mkdir -p "$ad/usr/bin"
-  cp -a "$root/dist/ala/." "$ad/usr/bin/"
-  cp packaging/linux/ala.desktop "$ad/ala.desktop"
-  # a minimal icon so appimagetool is happy
-  printf 'P1\n1 1\n0\n' > "$ad/ala.pnm" 2>/dev/null || true
-  : > "$ad/ala.png"
-  cat > "$ad/AppRun" <<'EOF'
-#!/bin/sh
-HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/usr/bin/ala" "$@"
+# ---- .rpm (Red Hat, AlmaLinux, Rocky, Oracle, SUSE) ------------------------------------------------------
+if command -v rpmbuild >/dev/null 2>&1; then
+  echo "building .rpm..."
+  top="$(mktemp -d)"
+  cat > "$top/ala.spec" <<EOF
+# the program is finished: do not strip it, compile it again or guess what it needs from the libraries it brings
+%global debug_package %{nil}
+%global __os_install_post %{nil}
+%global _build_id_links none
+Name: ala
+Version: ${version}
+Release: 1
+Summary: ${summary}
+License: MIT
+URL: ${home}
+AutoReqProv: no
+Requires: glibc >= ${glibc}, /usr/sbin/useradd, /usr/sbin/runuser
+%description
+Self-hosted detection engine with a web console and SIEM integration.
+%install
+cp -a "${tree}/." "%{buildroot}/"
+%files
+/opt/ala
+/usr/bin/ala
+/usr/lib/systemd/system/ala.service
+%dir /etc/ala
+%config(noreplace) /etc/ala/ala.yaml
+%post
+$(cat packaging/linux/postinst.sh)
+%preun
+$(cat packaging/linux/prerm.sh)
 EOF
-  chmod +x "$ad/AppRun"
-  ARCH="$arch" appimagetool "$ad" "$root/dist/ALA-${version}-${arch}.AppImage" || echo "appimagetool failed (needs FUSE)."
+  rpmbuild -bb --quiet --define "_topdir $top" "$top/ala.spec"
+  cp "$top"/RPMS/*/*.rpm "$root/dist/"
 else
-  echo "appimagetool not found - skipping AppImage."
+  echo "rpmbuild not found - skipping .rpm."
 fi
+(cd "$root/dist" && sha256sum ala[-_]*.* > SHA256SUMS-linux.txt && cat SHA256SUMS-linux.txt)
 echo "done."

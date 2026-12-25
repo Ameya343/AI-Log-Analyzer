@@ -33,7 +33,7 @@ echo "smoke-testing the frozen binary..."
 "$root/dist/ala/ala" --version
 "$root/dist/ala/ala" keygen >/dev/null
 echo "  CLI runs."
-packaging/common/serve_smoke.sh "$root/dist/ala/ala"   # start the server and hit /api/v1/health
+bash packaging/common/serve_smoke.sh "$root/dist/ala/ala"   # start the server and hit /api/v1/health
 
 dmg="$root/dist/ALA-$version.dmg"
 if command -v create-dmg >/dev/null 2>&1 && [[ -d "$root/dist/ALA.app" ]]; then
