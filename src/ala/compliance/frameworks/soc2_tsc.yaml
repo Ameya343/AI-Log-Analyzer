@@ -1,0 +1,21 @@
+id: soc2_tsc
+name: SOC 2 Trust Services Criteria (2017, revised points of focus 2022)
+note: Criteria titles are paraphrased. SOC 2 is attested by a CPA firm; ALA supplies system evidence.
+controls:
+  - {id: CC4.1, title: Ongoing evaluation of controls, checks: [log_sources_active, security_monitoring_active]}
+  - {id: CC6.1, title: Logical access security, checks: [privileged_mfa, access_review]}
+  - {id: CC6.2, title: Credential issuance and removal, checks: [access_review], techniques: [T1136, T1098]}
+  - {id: CC6.3, title: Role-based least privilege, checks: [access_review]}
+  - {id: CC6.6, title: Protection against threats from outside the boundary, checks: [ids_coverage],
+     techniques: [T1110, T1133, T1190]}
+  - {id: CC6.7, title: Protection of data in transmission, checks: [encryption_in_transit],
+     techniques: [T1048, T1041]}
+  - {id: CC6.8, title: Prevention and detection of malicious software, checks: [detection_coverage],
+     techniques: [T1059, T1204]}
+  - {id: CC7.1, title: Detection of configuration changes and vulnerabilities, checks: [security_monitoring_active],
+     techniques: [T1685, T1686]}
+  - {id: CC7.2, title: Monitoring for anomalies and malicious acts, checks: [security_monitoring_active, detection_coverage]}
+  - {id: CC7.3, title: Evaluation of security events, checks: [alert_triage_sla]}
+  - {id: CC7.4, title: Incident response, checks: [incident_response, notification_routes, breach_timeliness]}
+  - {id: CC7.5, title: Recovery and lessons learned, checks: [feedback_loop]}
+  - {id: CC8.1, title: Change management (rules and models), checks: [model_governance]}

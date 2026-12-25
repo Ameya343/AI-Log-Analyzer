@@ -1,0 +1,113 @@
+# ALA Helm values.
+#
+# Two shapes:
+#  * scaleOut.enabled: false (default) - one pod runs API, connectors and detection; SQLite on a PVC.
+#    Exactly one replica (the engine lease refuses a second one).
+#  * scaleOut.enabled: true - PostgreSQL store + Kafka/Redpanda bus; API, ingest, detect and correlate
+#    run as separate Deployments. Detect autoscales up to pipeline.detect_partitions pods.
+#    Set config.store.url, config.store.password, config.bus.* (see deploy/ala.example.yaml).
+
+image:
+  repository: ala
+  tag: ""                      # defaults to the chart appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+scaleOut:
+  enabled: false
+
+# An existing Secret; every key is mounted as a file under /run/secrets/ala/.
+# Required key: master-key (output of `ala keygen`). Reference others from config, e.g.
+# smtp password -> "file:/run/secrets/ala/smtp-password".
+#   kubectl create secret generic ala-secrets --from-file=master-key=./master_key
+secrets:
+  existingSecret: ala-secrets
+
+# Merged into /etc/ala/ala.yaml. Secrets never go here: use file:/run/secrets/ala/<key> references.
+config:
+  mode: multi
+  environment: prod
+  api:
+    host: 0.0.0.0
+    port: 8443
+    trusted_proxies: []        # pod CIDR of your ingress controller, so client addresses are real
+  pipeline:
+    detect_partitions: 12
+  llm:
+    enabled: false
+
+extraEnv: []
+
+persistence:                    # single-node mode: SQLite, model files, alert spool
+  enabled: true
+  size: 20Gi
+  storageClass: ""
+  accessMode: ReadWriteOnce
+
+api:
+  replicas: 2                   # scale-out only; single-node mode always runs 1
+  args: []                      # extra args for `ala serve`
+  tls:
+    secretName: ""              # kubernetes.io/tls Secret to terminate TLS in the pod (else at the ingress)
+  service:
+    type: ClusterIP
+    port: 8443
+  resources:
+    requests: {cpu: 250m, memory: 768Mi}
+    limits: {cpu: "2", memory: 3Gi}
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
+workers:
+  ingest:
+    replicas: 1
+    resources:
+      requests: {cpu: 500m, memory: 768Mi}
+      limits: {cpu: "2", memory: 2Gi}
+  detect:
+    replicas: 2
+    resources:
+      requests: {cpu: "1", memory: 1Gi}
+      limits: {cpu: "2", memory: 4Gi}
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 12           # no point above pipeline.detect_partitions
+      targetCPUUtilizationPercentage: 70
+  correlate:
+    replicas: 1                 # up to bus.candidate_partitions
+    resources:
+      requests: {cpu: 250m, memory: 768Mi}
+      limits: {cpu: "2", memory: 2Gi}
+
+ingress:
+  enabled: false
+  className: ""
+  host: ala.example.org
+  tlsSecretName: ala-tls
+  annotations: {}
+
+networkPolicy:
+  enabled: true
+  # Peers allowed to reach the API (in addition to pods of this release), e.g. the ingress controller:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+  # Where ALA may connect: SIEM APIs, Kafka, PostgreSQL, SMTP, webhooks, a local LLM. DNS is always allowed.
+  egressTo:
+    - ipBlock: {cidr: 10.0.0.0/8}
+  # Extra ports for connectors that listen (syslog) - exposed through a separate Service if you need them.
+  syslogPort: 0
+
+podDisruptionBudget:
+  enabled: true
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

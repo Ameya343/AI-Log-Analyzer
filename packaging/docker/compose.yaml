@@ -1,0 +1,45 @@
+# ALA release compose: builds the image from the repo root Dockerfile (which bundles the licence
+# public key via package data) and runs it with offline licence enforcement on.
+#
+#   docker compose -f packaging/docker/compose.yaml build
+#   mkdir -p packaging/docker/secrets && docker run --rm ala:1.0.0 keygen > packaging/docker/secrets/ala_master_key
+#   docker compose -f packaging/docker/compose.yaml up -d
+#   docker compose -f packaging/docker/compose.yaml exec ala ala user setup-code   # then open http://127.0.0.1:8443
+#
+# The master key and the licence are handed over as files - never bake them into the image. Without a
+# licence the service runs in the limited community edition. Put one into packaging/docker/licences and run
+#   docker compose -f packaging/docker/compose.yaml exec ala ala license install /licences/your.lic
+services:
+  ala:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        EXTRAS: postgres,cloud          # drop 'ml' so the LightGBM advisory is not pulled in
+    image: ala:1.0.0
+    read_only: true                     # the image runs fine on a read-only root filesystem
+    cap_drop: [ALL]                     # and it needs no special rights
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      ALA_CONFIG: /etc/ala/ala.yaml
+      ALA__SECURITY__MASTER_KEY: file:/run/secrets/ala_master_key   # read the key from the Docker secret
+      ALA__DATA_DIR: /var/lib/ala
+      # licence enforcement is set in the mounted config below
+    secrets:
+      - ala_master_key
+    volumes:
+      - ala-data:/var/lib/ala
+      - ../common/ala.release.yaml:/etc/ala/ala.yaml:ro
+      - ./licences:/licences:ro         # drop your signed *.lic here, then run `ala license install`
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:8443:8443"           # front with a TLS-terminating proxy for remote access
+    restart: on-failure
+
+secrets:
+  ala_master_key:
+    file: ./secrets/ala_master_key      # 32-byte base64url key from `ala keygen`; create this file
+
+volumes:
+  ala-data:

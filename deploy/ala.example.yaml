@@ -1,0 +1,211 @@
+# ALA example configuration. Copy to ala.yaml and point ALA_CONFIG (or --config) at it.
+#
+# Secrets never go in this file. Fields that hold credentials take a reference:
+#   env:NAME              environment variable
+#   file:/run/secrets/x   file (Docker / Kubernetes secrets)
+#   vault:mount/path#key  HashiCorp Vault KV (VAULT_ADDR + VAULT_TOKEN in the environment)
+# Any key can be overridden from the environment: ALA__SECTION__KEY=value
+# (for example ALA__PIPELINE__ALERT_THRESHOLD=50). Values are parsed as JSON when possible.
+
+data_dir: /var/lib/ala            # relative paths are resolved from this file's folder
+mode: multi                       # single: one organisation | multi: many tenants (MSSP / SaaS)
+default_tenant: default
+environment: prod                 # prod refuses insecure settings; dev allows a generated key
+
+store:
+  # SQLite suits one node. Use PostgreSQL (pip install 'ai-log-analyzer[postgres]') when you
+  # run several processes or nodes against one store.
+  url: "sqlite:///{data_dir}/ala.db"
+  # url: "postgresql+psycopg://ala@db.internal:5432/ala?sslmode=verify-full"   # password: PGPASSWORD / .pgpass
+
+security:
+  master_key: env:ALA_MASTER_KEY  # 32-byte base64url key from `ala keygen`; per-tenant keys derive from it
+  session_ttl_minutes: 480
+  idle_timeout_minutes: 60
+  require_mfa_roles: [platform_admin, admin, incident_responder, soc_l3, detection_engineer, soc_manager]
+  login_max_attempts: 5
+  lockout_minutes: 15
+  password_min_length: 12
+  cookie_secure: true             # keep true behind HTTPS
+  cors_origins: []                # the bundled UI is same-origin and needs none
+  api_rate_per_minute: 1200
+  login_rate_per_minute: 10
+  temp_password_days: 7           # a password set by an administrator must be replaced within this time
+  max_custom_roles: 50            # roles an organisation may add to the built-in ones
+  signup: "off"                   # "off": only administrators create accounts | approval: people may ask for one
+  signup_rate_per_hour: 10        # requests per client address
+  max_pending_signups: 100        # waiting requests per organisation
+  signup_expire_days: 14          # undecided requests are deleted
+  allow_private_webhooks: false   # webhooks may not reach internal addresses unless you allow it
+  sign_alerts: true               # Ed25519 signature on every alert (verify with /api/v1/keys/public)
+
+pipeline:
+  detect_partitions: 12           # fixed at install: also the maximum useful number of detect workers
+  alert_threshold: 40             # 40-69 medium, 70-89 high, 90+ critical
+  dedupe_window_minutes: 60
+  incident_window_hours: 24
+  late_tolerance_minutes: 15
+  hub_incident_threshold: 5       # an entity in more open incidents than this no longer joins them
+  store_all_events: true          # false keeps only evidence events (smaller store)
+  rules_dirs: []                  # extra Sigma rule folders, e.g. [/etc/ala/rules]
+  disabled_rules: []
+
+bus:
+  type: none                      # none: one process runs every stage | kafka: scale-out worker pools
+  bootstrap_servers: "kafka-0.kafka:9093,kafka-1.kafka:9093,kafka-2.kafka:9093"
+  security_protocol: SASL_SSL
+  sasl_mechanism: SCRAM-SHA-512
+  username: ala
+  password: file:/run/secrets/kafka_password
+  ca_file: /etc/ala/kafka-ca.pem
+  topic_prefix: ala
+  candidate_partitions: 6         # correlate tier, keyed by tenant
+  replication_factor: 3
+  encrypt_payloads: true          # AES-GCM per tenant: brokers never see log content in clear
+
+enrich:
+  assets_file: /etc/ala/assets.yaml          # hosts, owners, criticality (0-1), tags such as "hub"
+  identities_file: /etc/ala/identities.yaml  # account aliases -> one person; service accounts
+  geoip_csv: null
+  maxmind_city_db: /usr/share/GeoIP/GeoLite2-City.mmdb
+  threat_intel_dir: /etc/ala/intel           # STIX/CSV/plain indicator files
+  known_vpn_ranges: ["198.51.100.0/24"]
+  trusted_dns_resolvers: ["10.0.0.53", "10.0.0.54"]
+  business_hours: [7, 20]
+
+llm:
+  enabled: true
+  provider: ollama                # ollama (local) | openai (any OpenAI-compatible server) | anthropic (Claude API)
+  endpoint: http://127.0.0.1:11434
+  model: null                     # null: best installed model for this machine (`ala llm recommend`)
+  allow_remote: false             # nothing leaves your network unless an admin sets this
+  mask_remote: true               # users and IPs are pseudonymised before a remote model sees them
+  tenants_may_use_remote: true    # may an organisation connect its own remote LLM in the console? (always pseudonymised)
+  api_key: null                   # e.g. env:ANTHROPIC_API_KEY; Claude also works after `ant auth login`
+  effort: medium                  # Claude only
+  num_ctx: 8192
+  max_evidence_events: 40
+# Claude instead of a local model:
+#   provider: anthropic
+#   model: claude-opus-5-5
+#   allow_remote: true
+
+# LLMs, SIEMs and webhooks connected in the console (Integrations page); stored encrypted in the database
+integrations:
+  allow_private_targets: null     # null: private addresses allowed when mode is single, refused when multi
+  connector_refresh_seconds: 30
+
+assistant:                        # the orchestrator assistant in the console
+  max_tool_rounds: 4
+  suggestion_ttl_hours: 24
+
+notify:
+  email_min_severity: high
+  rate_limit_per_10min: 20        # beyond this, alerts are bundled into one digest email
+  public_base_url: https://ala.example.org
+  smtp:
+    host: smtp.example.org
+    port: 587
+    starttls: true
+    username: ala-alerts@example.org
+    password: env:ALA_SMTP_PASSWORD
+    sender: ala-alerts@example.org
+
+compliance:
+  frameworks: [iso27001_2022, soc2_tsc, pci_dss_4_0_1, dpdp_2023, cert_in_2022]
+  retention_purge: true          # daily purge past each tenant's retention; never below the framework floors,
+                                 # never deletes evidence of detections. false = keep everything (you purge)
+
+api:
+  host: 0.0.0.0
+  port: 8443
+  tls_cert: /etc/ala/tls/tls.crt  # or terminate TLS at a reverse proxy / ingress
+  tls_key: /etc/ala/tls/tls.key
+
+# Where alerts are written back. Every alert is signed; delivery retries from a local spool.
+outputs:
+  - name: splunk
+    type: splunk_hec
+    url: https://splunk.example.org:8088
+    token: env:SPLUNK_HEC_TOKEN
+    index: ala
+    ca_file: /etc/ala/splunk-ca.pem
+  - name: elastic
+    type: elastic                 # also: opensearch
+    url: https://es.example.org:9200
+    token: env:ELASTIC_API_KEY    # API key (or username + password)
+    index: ala-alerts             # written as ala-alerts-<tenant>-<yyyy.mm>
+  - name: wazuh
+    type: wazuh
+    url: https://wazuh-indexer.example.org:9200
+    username: ala_writer
+    password: env:WAZUH_INDEXER_PASSWORD
+    options: {syslog_host: wazuh-manager.example.org, syslog_port: 514, syslog_protocol: tcp}
+  - name: soar
+    type: webhook
+    url: https://soar.example.org/hooks/ala
+    token: env:SOAR_HMAC_SECRET   # HMAC-SHA256 signature header on each delivery
+  - name: archive
+    type: file
+    options: {path: /var/lib/ala/alerts.ndjson}
+
+# Where logs come from. Each connector keeps its own checkpoint (at-least-once).
+# Only logs are taken: Splunk searches may not contain | [ ] or `, and index patterns must name log indexes
+# (not * or system indexes such as .security-*).
+connectors:
+  - id: linux-auth
+    type: file
+    source_type: linux
+    params: {paths: ["/var/log/auth.log*", "/var/log/secure*"]}
+  - id: syslog-in
+    type: syslog
+    source_type: syslog
+    params: {host: 0.0.0.0, udp_port: 5514, tcp_port: 5514, per_sender_per_minute: 600000}
+  - id: splunk-windows
+    type: splunk
+    source_type: splunk
+    params:
+      url: https://splunk.example.org:8089
+      token: env:SPLUNK_SEARCH_TOKEN
+      search: "index=wineventlog OR index=sysmon NOT index=ala"
+      lag_seconds: 60
+  - id: elastic-zeek
+    type: elastic
+    source_type: ecs
+    params: {url: "https://es.example.org:9200", api_key: env:ELASTIC_READ_KEY, index: "logs-zeek-*"}
+  - id: wazuh-alerts
+    type: wazuh
+    source_type: wazuh
+    params: {url: "https://wazuh-indexer.example.org:9200", username: ala_reader, password: env:WAZUH_READ_PASSWORD}
+  - id: cloudtrail
+    type: kafka
+    source_type: cloudtrail
+    params:
+      bootstrap_servers: "kafka.example.org:9093"
+      topics: [aws-cloudtrail]
+      security_protocol: SASL_SSL
+      sasl.mechanism: SCRAM-SHA-512
+      sasl.username: ala
+      sasl.password: env:KAFKA_PASSWORD
+  # Clouds: aws, azure, gcp, google_workspace, oci, alibaba, ibm, okta, github. The settings are those of the form under
+  # Integrations; docs/cloud.md explains them. Connect as many as you need.
+  - id: aws-prod
+    type: aws
+    params:
+      regions: "eu-west-1, us-east-1"
+      access_key_id: env:ALA_AWS_KEY_ID
+      secret_access_key: env:ALA_AWS_SECRET
+      role_arn: arn:aws:iam::123456789012:role/ala-log-reader
+      guardduty: true
+  - id: entra
+    type: azure
+    params:
+      cloud: public
+      tenant_id: 11111111-2222-3333-4444-555555555555
+      client_id: 66666666-7777-8888-9999-000000000000
+      client_secret: env:ALA_AZURE_SECRET
+      m365: true
+  - id: core-switch-span
+    type: pcap
+    source_type: pcap
+    params: {path: /var/lib/ala/pcap, ring_buffer: true, sensor: core-switch}   # fed by `ala pcap capture`

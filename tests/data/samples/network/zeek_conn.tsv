@@ -1,0 +1,9 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	conn
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	service	duration	orig_bytes	resp_bytes	conn_state	local_orig	local_resp	missed_bytes	history	orig_pkts	orig_ip_bytes	resp_pkts	resp_ip_bytes
+#types	time	string	addr	port	addr	port	enum	string	interval	count	count	string	bool	bool	count	string	count	count	count	count
+1795690500.100000	CAbc123	10.0.0.12	49950	198.51.100.23	443	tcp	ssl	1.5	1200	5400	SF	T	F	0	ShADadFf	12	1800	10	5900
+1795690501.200000	CAbc124	10.0.0.12	50001	10.0.0.20	445	tcp	-	0.01	0	0	REJ	T	T	0	Sr	1	44	1	40

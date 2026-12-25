@@ -1,0 +1,25 @@
+id: dpdp_2023
+name: India Digital Personal Data Protection Act 2023 and DPDP Rules 2025
+retention_days: 365
+note: The DPDP Rules were notified in November 2025. Rules 6 (security safeguards) and 7 (breach intimation)
+  apply 18 months after notification (around May 2027). Verify current text and dates with counsel before relying
+  on them.
+breach:
+  - {authority: Data Protection Board of India, action: Initial intimation describing the breach, due_hours: 24,
+     basis: "Rule 7(2)(a): without delay (ALA target: 24 h)"}
+  - {authority: Data Protection Board of India, action: Detailed report (facts, measures, findings, remediation),
+     due_hours: 72, basis: "Rule 7(2)(b): within 72 hours of becoming aware"}
+  - {authority: Each affected Data Principal, action: Intimation with nature, consequences and safety steps,
+     due_hours: 24, basis: "Rule 7(1): without delay (ALA target: 24 h)"}
+controls:
+  - {id: "S8(4)", title: Technical and organisational measures for compliance, checks: [security_monitoring_active]}
+  - {id: "S8(5)", title: Reasonable security safeguards to prevent personal data breach,
+     checks: [encryption_at_rest, encryption_in_transit, privileged_mfa, security_monitoring_active]}
+  - {id: "R6(1)(a)", title: Encryption, obfuscation, masking or tokenisation, checks: [masking_enabled, encryption_at_rest]}
+  - {id: "R6(1)(b)", title: Access control to computer resources, checks: [access_review, privileged_mfa]}
+  - {id: "R6(1)(c)", title: Visibility through logs, monitoring and review to detect unauthorised access,
+     checks: [log_sources_active, security_monitoring_active, alert_triage_sla]}
+  - {id: "R6(1)(e)", title: Retain logs and personal data for one year for investigation,
+     checks: [retention_meets_minimum]}
+  - {id: "S8(6)", title: Intimate personal data breach to the Board and Data Principals, checks: [breach_timeliness,
+     notification_routes]}

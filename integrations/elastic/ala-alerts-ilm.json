@@ -1,0 +1,31 @@
+{
+  "policy": {
+    "_meta": {
+      "description": "ALA alerts: 400 days covers CERT-In (180 d) and DPDP / PCI DSS (1 year)"
+    },
+    "phases": {
+      "hot": {
+        "min_age": "0ms",
+        "actions": {
+          "set_priority": {
+            "priority": 100
+          }
+        }
+      },
+      "warm": {
+        "min_age": "45d",
+        "actions": {
+          "set_priority": {
+            "priority": 50
+          }
+        }
+      },
+      "delete": {
+        "min_age": "400d",
+        "actions": {
+          "delete": {}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+<!--
+  ALA alerts sent by the "wazuh" output over syslog (RFC 5424, facility log-audit, PRI <108>):
+    <108>1 2026-11-23T10:15:02.120Z ala ala - alert [ala@32473 id="det-..." score="82" severity="high"] ala_alert: {"id":"det-...","tenant":"default","type":"detection","score":82,"severity":"high","title":"...","techniques":["T1110"],"summary":"...","incident":"inc-..."}
+  Install: /var/ossec/etc/decoders/ala_decoders.xml, then restart the manager.
+  Fields: id, tenant, type (detection|incident), score, severity, title, techniques, summary, incident.
+-->
+<decoder name="ala">
+  <prematch>ala_alert: </prematch>
+</decoder>
+
+<decoder name="ala-json">
+  <parent>ala</parent>
+  <plugin_decoder offset="after_parent">JSON_Decoder</plugin_decoder>
+</decoder>

@@ -1,0 +1,165 @@
+# Model catalogue for ALA's analyst assistant.
+#
+# prior: an editorial starting score (0-100) for log analysis = security knowledge + reliable JSON output +
+# reasoning, based on public model cards and benchmarks as of late 2026. It is only a starting point:
+# `ala llm benchmark` measures every installed model on ALA's own labelled log-analysis tasks on *this*
+# machine, and measured results replace the prior when ranking. Sizes are approximate download sizes of the
+# default 4-bit quantisation; check `ollama show <tag>` after pulling. Verify tags before relying on them.
+local:
+  - id: foundation-sec-8b-instruct
+    name: Cisco Foundation-Sec-8B-Instruct (Llama 3.1 base, security pre-training)
+    pull: hf.co/mradermacher/Foundation-Sec-8B-Instruct-GGUF:Q4_K_M
+    params_b: 8.0
+    active_b: 8.0
+    size_gb: 5.0
+    context: 32768
+    license: Llama 3.1 community licence
+    security_specialized: true
+    prior: 80
+    notes: Purpose-built for security; strong on ATT&CK and IOC reasoning. Released August 2025.
+  - id: foundation-sec-8b-reasoning
+    name: Cisco Foundation-Sec-8B-Reasoning (official Q8_0)
+    pull: hf.co/fdtn-ai/Foundation-Sec-8B-Reasoning-Q8_0-GGUF
+    params_b: 8.0
+    active_b: 8.0
+    size_gb: 8.5
+    context: 32768
+    license: Llama 3.1 community licence
+    security_specialized: true
+    prior: 84
+    notes: Reasons step by step before answering; slower. Released January 2026.
+  - id: qwen3.5-9b
+    name: Qwen3.5 9B
+    pull: qwen3.5:9b
+    params_b: 9.0
+    active_b: 9.0
+    size_gb: 6.6
+    context: 32768
+    license: Apache-2.0
+    prior: 78
+    notes: Very reliable structured (JSON) output. Released March 2026.
+  - id: qwen3.5-4b
+    name: Qwen3.5 4B
+    pull: qwen3.5:4b
+    params_b: 4.0
+    active_b: 4.0
+    size_gb: 3.4
+    context: 32768
+    license: Apache-2.0
+    prior: 70
+    notes: Best quality under 4 GB of memory.
+  - id: qwen3.5-2b
+    name: Qwen3.5 2B
+    pull: qwen3.5:2b
+    params_b: 2.0
+    active_b: 2.0
+    size_gb: 2.7
+    context: 32768
+    license: Apache-2.0
+    prior: 58
+  - id: qwen3.5-0.8b
+    name: Qwen3.5 0.8B
+    pull: qwen3.5:0.8b
+    params_b: 0.8
+    active_b: 0.8
+    size_gb: 1.0
+    context: 32768
+    license: Apache-2.0
+    prior: 42
+    notes: For very small machines; summaries only.
+  - id: gemma4-e4b
+    name: Gemma 4 E4B
+    pull: gemma4:e4b
+    params_b: 8.0
+    active_b: 4.0
+    size_gb: 4.5
+    context: 32768
+    license: Apache-2.0
+    prior: 68
+    notes: Released April 2026; per-layer embeddings make it larger in memory than "4B" suggests.
+  - id: gemma4-e2b
+    name: Gemma 4 E2B
+    pull: gemma4:e2b
+    params_b: 5.0
+    active_b: 2.0
+    size_gb: 3.2
+    context: 32768
+    license: Apache-2.0
+    prior: 56
+  - id: gemma4-26b
+    name: Gemma 4 26B A4B (mixture of experts)
+    pull: gemma4:26b
+    params_b: 26.0
+    active_b: 4.0
+    size_gb: 17.0
+    context: 65536
+    license: Apache-2.0
+    prior: 83
+  - id: gemma4-31b
+    name: Gemma 4 31B
+    pull: gemma4:31b
+    params_b: 31.0
+    active_b: 31.0
+    size_gb: 19.0
+    context: 65536
+    license: Apache-2.0
+    prior: 86
+  - id: phi4-14b
+    name: Microsoft Phi-4 14B
+    pull: phi4:14b
+    params_b: 14.0
+    active_b: 14.0
+    size_gb: 9.1
+    context: 16384
+    license: MIT
+    prior: 74
+  - id: gpt-oss-20b
+    name: OpenAI gpt-oss-20b (mixture of experts)
+    pull: gpt-oss:20b
+    params_b: 21.0
+    active_b: 3.6
+    size_gb: 14.0
+    context: 131072
+    license: Apache-2.0
+    prior: 80
+  - id: gpt-oss-120b
+    name: OpenAI gpt-oss-120b (mixture of experts)
+    pull: gpt-oss:120b
+    params_b: 117.0
+    active_b: 5.1
+    size_gb: 65.0
+    context: 131072
+    license: Apache-2.0
+    prior: 90
+  - id: llama3.3-70b
+    name: Meta Llama 3.3 70B
+    pull: llama3.3:70b
+    params_b: 70.0
+    active_b: 70.0
+    size_gb: 43.0
+    context: 131072
+    license: Llama 3.3 community licence
+    prior: 85
+
+# Cloud APIs: highest quality, but log content leaves the network. Disabled unless an admin sets
+# llm.allow_remote: true; users and IP addresses are pseudonymised before sending (llm.mask_remote).
+cloud:
+  - id: claude-opus-5-5
+    provider: anthropic
+    model: claude-opus-5-5
+    prior: 97
+    notes: Default cloud model. Structured JSON output, refusal fallback enabled.
+  - id: claude-sonnet-5-5
+    provider: anthropic
+    model: claude-sonnet-5-5
+    prior: 93
+  - id: claude-haiku-5-5
+    provider: anthropic
+    model: claude-haiku-5-5
+    prior: 85
+    notes: Lowest cost; suited to high-volume triage summaries.
+  - id: openai-compatible
+    provider: openai
+    model: (set llm.model)
+    prior: 80
+    notes: Any OpenAI-compatible endpoint (hosted or self-hosted vLLM, LM Studio, llama.cpp server).

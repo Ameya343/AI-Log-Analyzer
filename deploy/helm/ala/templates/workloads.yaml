@@ -1,0 +1,17 @@
+{{- if .Values.scaleOut.enabled }}
+{{- include "ala.deployment" (dict "root" . "role" "api" "replicas" .Values.api.replicas "w" .Values.api "pvc" ""
+      "args" (concat (list "serve" "--host" "0.0.0.0" "--port" "8443") .Values.api.args)) }}
+---
+{{ include "ala.deployment" (dict "root" . "role" "ingest" "replicas" .Values.workers.ingest.replicas
+      "w" .Values.workers.ingest "pvc" "" "args" (list "worker" "--role" "ingest")) }}
+---
+{{ include "ala.deployment" (dict "root" . "role" "detect" "replicas" .Values.workers.detect.replicas
+      "w" .Values.workers.detect "pvc" "" "args" (list "worker" "--role" "detect")) }}
+---
+{{ include "ala.deployment" (dict "root" . "role" "correlate" "replicas" .Values.workers.correlate.replicas
+      "w" .Values.workers.correlate "pvc" "" "args" (list "worker" "--role" "correlate")) }}
+{{- else }}
+{{- $pvc := ternary (printf "%s-data" (include "ala.fullname" .)) "" .Values.persistence.enabled }}
+{{- include "ala.deployment" (dict "root" . "role" "api" "replicas" 1 "w" .Values.api "pvc" $pvc
+      "args" (concat (list "serve" "--host" "0.0.0.0" "--port" "8443" "--with-connectors") .Values.api.args)) }}
+{{- end }}

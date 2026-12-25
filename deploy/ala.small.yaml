@@ -1,0 +1,9 @@
+# The smallest configuration for Docker. It starts as it is:
+#   cp deploy/ala.small.yaml deploy/ala.yaml
+#
+# One organisation, and the console on this computer only: http://127.0.0.1:8443. Logs, SIEMs and a language model can
+# be connected in the console (Integrations). ala.example.yaml explains every setting; take over the parts you need,
+# for example connectors, outputs and notify.smtp. Before other computers may open the console, add TLS: api.tls_cert
+# and api.tls_key, or a reverse proxy.
+data_dir: /var/lib/ala
+mode: single

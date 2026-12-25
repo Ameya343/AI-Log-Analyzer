@@ -1,0 +1,98 @@
+# Scale-out on one Docker host (a rehearsal for Kubernetes): PostgreSQL store, Redpanda (Kafka API) bus,
+# and separate ingest / detect / correlate worker pools.
+#
+#   docker compose -f deploy/docker-compose.scale.yml up -d --build
+#   docker compose -f deploy/docker-compose.scale.yml up -d --scale ala-detect=6   # up to pipeline.detect_partitions
+#
+# The bus runs PLAINTEXT on this private Docker network only (bus.allow_plaintext). In production use
+# SASL_SSL (see deploy/ala.example.yaml); bus payloads are AES-GCM encrypted per tenant either way.
+name: ala-scale
+
+x-ala: &ala
+  build: {context: .., dockerfile: Dockerfile}
+  image: ala:1.0.0
+  environment: &ala-env
+    ALA__SECURITY__MASTER_KEY: file:/run/secrets/ala_master_key
+    ALA__STORE__URL: postgresql+psycopg://ala@postgres:5432/ala
+    ALA__STORE__PASSWORD: file:/run/secrets/pg_password
+    ALA__MODE: multi
+    ALA__BUS__TYPE: kafka
+    ALA__BUS__BOOTSTRAP_SERVERS: redpanda:9092
+    ALA__BUS__SECURITY_PROTOCOL: PLAINTEXT
+    ALA__BUS__ALLOW_PLAINTEXT: "true"
+    ALA__BUS__REPLICATION_FACTOR: "1"
+    ALA__PIPELINE__DETECT_PARTITIONS: "12"
+  secrets: [ala_master_key, pg_password]
+  volumes:
+    - ./ala.yaml:/etc/ala/ala.yaml:ro
+    - ala-spool:/var/lib/ala
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  depends_on: &ala-deps
+    postgres: {condition: service_healthy}
+    redpanda: {condition: service_healthy}
+    ala-init: {condition: service_completed_successfully}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ala
+      POSTGRES_DB: ala
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+    secrets: [pg_password]
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ala -d ala"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda
+    command: ["redpanda", "start", "--mode", "dev-container", "--smp", "1",
+              "--kafka-addr", "internal://0.0.0.0:9092", "--advertise-kafka-addr", "internal://redpanda:9092"]
+    volumes: [redpanda-data:/var/lib/redpanda/data]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+
+  ala-init:                         # creates the database schema and the bus topics, then exits
+    <<: *ala
+    command: ["bus", "create-topics"]
+    restart: "no"
+    depends_on:
+      postgres: {condition: service_healthy}
+      redpanda: {condition: service_healthy}
+
+  ala-api:                          # REST API + console; ingest over HTTP is published to the bus
+    <<: *ala
+    command: ["serve", "--host", "0.0.0.0", "--port", "8443"]
+    ports: ["127.0.0.1:8443:8443"]
+
+  ala-ingest:                       # connectors (files, syslog, Splunk, Elastic, Wazuh, Kafka, pcap)
+    <<: *ala
+    command: ["worker", "--role", "ingest"]
+
+  ala-detect:                       # owns item partitions; scale up to pipeline.detect_partitions
+    <<: *ala
+    command: ["worker", "--role", "detect"]
+    deploy: {replicas: 3}
+
+  ala-correlate:                    # owns tenant partitions; scale up to bus.candidate_partitions
+    <<: *ala
+    command: ["worker", "--role", "correlate"]
+
+secrets:
+  ala_master_key: {file: ./secrets/ala_master_key}
+  pg_password: {file: ./secrets/pg_password}
+
+volumes:
+  pg-data: {}
+  redpanda-data: {}
+  ala-spool: {}

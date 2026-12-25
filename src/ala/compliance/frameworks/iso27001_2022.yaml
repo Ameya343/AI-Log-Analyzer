@@ -1,0 +1,24 @@
+id: iso27001_2022
+name: ISO/IEC 27001:2022 Annex A
+note: Control titles are short paraphrases; consult the standard for normative text. ALA provides evidence for the
+  monitoring, logging and incident controls below; most Annex A controls also need organisational evidence.
+controls:
+  - {id: "5.7", title: Threat intelligence, checks: [threat_intel_loaded]}
+  - {id: "5.15", title: Access control, checks: [access_review]}
+  - {id: "5.24", title: Incident management planning and preparation, checks: [notification_routes]}
+  - {id: "5.25", title: Assessment and decision on security events, checks: [alert_triage_sla]}
+  - {id: "5.26", title: Response to security incidents, checks: [incident_response]}
+  - {id: "5.27", title: Learning from security incidents, checks: [feedback_loop]}
+  - {id: "5.28", title: Collection of evidence, checks: [audit_trail_integrity, encryption_at_rest]}
+  - {id: "5.33", title: Protection of records, checks: [retention_meets_minimum, audit_trail_integrity]}
+  - {id: "5.34", title: Privacy and protection of PII, checks: [masking_enabled]}
+  - {id: "8.2", title: Privileged access rights, checks: [privileged_mfa], techniques: [T1098, T1078]}
+  - {id: "8.5", title: Secure authentication, checks: [privileged_mfa], techniques: [T1110, T1621]}
+  - {id: "8.11", title: Data masking, checks: [masking_enabled]}
+  - {id: "8.12", title: Data leakage prevention, checks: [security_monitoring_active], techniques: [T1048, T1041, T1567]}
+  - {id: "8.15", title: Logging, checks: [log_sources_active, parse_quality, audit_trail_integrity]}
+  - {id: "8.16", title: Monitoring activities, checks: [security_monitoring_active, detection_coverage, ids_coverage]}
+  - {id: "8.17", title: Clock synchronisation, checks: [time_sync]}
+  - {id: "8.20", title: Networks security, checks: [ids_coverage], techniques: [T1046, T1071]}
+  - {id: "8.24", title: Use of cryptography, checks: [encryption_in_transit, encryption_at_rest]}
+  - {id: "8.32", title: Change management (detection rules and models), checks: [model_governance]}

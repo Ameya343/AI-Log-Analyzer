@@ -1,0 +1,22 @@
+[package]
+name = "ala-fastpath"
+version = "0.1.0"
+edition = "2021"
+description = "Fast Linux syslog/auth.log parser and shipper for the AI Log Analyzer (ALA)"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+regex = "1"
+serde_json = "1"
+flate2 = "1"
+# TLS through the operating system (SChannel on Windows, Secure Transport on macOS, OpenSSL on Linux)
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
+native-tls = "0.2"
+url = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

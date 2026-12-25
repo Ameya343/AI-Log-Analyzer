@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AI Log Analyzer
+Comment=Explainable, ATT&CK-aware log, network and IDS analysis
+Exec=ala serve
+Terminal=true
+Categories=Security;Network;System;
+Icon=ala

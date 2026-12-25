@@ -1,0 +1,16 @@
+id: cert_in_2022
+name: CERT-In Directions of 28 April 2022 (section 70B(6), IT Act)
+retention_days: 180
+residency: Logs must be maintained within Indian jurisdiction.
+note: Paraphrased. Applies to service providers, intermediaries, data centres, body corporates and government
+  organisations in India. Verify current directions and FAQs on cert-in.org.in.
+breach:
+  - {authority: CERT-In (incident@cert-in.org.in), action: Report the cyber incident, due_hours: 6,
+     basis: "Direction (ii): within 6 hours of noticing"}
+controls:
+  - {id: "(i)", title: Clocks synchronised to NIC/NPL or traceable NTP, checks: [time_sync]}
+  - {id: "(ii)", title: Report cyber incidents to CERT-In within 6 hours, checks: [breach_timeliness,
+     notification_routes]}
+  - {id: "(iii)", title: Designate and register a point of contact with CERT-In, checks: []}
+  - {id: "(iv)", title: Enable logs of all ICT systems and keep 180 days within India,
+     checks: [log_sources_active, retention_meets_minimum]}

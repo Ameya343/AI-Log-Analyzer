@@ -1,0 +1,194 @@
+# UC-10 data exfiltration / UC-11 cloud control-plane abuse / network and Kubernetes
+title: Cloud sync tool used for possible exfiltration
+id: ala-uc10-rclone
+status: stable
+logsource: {category: process_creation}
+detection:
+  selection:
+    CommandLine|contains: ['rclone ', 'rclone.exe', 'megacmd', 'mega-put', 'gdrive upload', 'dropbox_uploader']
+  copy:
+    CommandLine|contains: [' copy ', ' sync ', ' move ', 'mega-put', 'upload']
+  condition: selection and copy
+tags: [attack.exfiltration, attack.t1567.002]
+level: high
+ala: {family: process, entity: host}
+---
+title: Command-line upload of a local file to a remote server
+id: ala-uc10-curl-upload
+status: stable
+logsource: {category: process_creation}
+detection:
+  selection:
+    CommandLine|contains: [curl, wget]
+  upload:
+    CommandLine|contains: [' --upload-file ', ' -T ', ' -F file=@', ' --data-binary @', ' --post-file=']
+  condition: selection and upload
+tags: [attack.exfiltration, attack.t1048]
+level: medium
+ala: {family: process, entity: host}
+---
+title: S3 bucket ACL or policy made public
+id: ala-uc10-s3-public
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventName: [PutBucketAcl, PutBucketPolicy, PutBucketPublicAccessBlock, DeletePublicAccessBlock]
+  public:
+    aws.cloudtrail.request_parameters|contains: [AllUsers, '"Principal":"*"', '"Principal":{"AWS":"*"}', 'BlockPublicAcls":false']
+  condition: selection and public
+tags: [attack.exfiltration, attack.t1537]
+level: high
+ala: {family: cloud, entity: user, labels: [bucket-made-public]}
+---
+title: AWS IAM user created
+id: ala-uc11-aws-create-user
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: [CreateUser, CreateLoginProfile]
+  condition: selection
+tags: [attack.persistence, attack.t1136.003]
+level: medium
+ala: {family: cloud, entity: user}
+---
+title: AWS security group opened to the internet
+id: ala-uc11-aws-sg-open
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventName: [AuthorizeSecurityGroupIngress, ModifySecurityGroupRules]
+    aws.cloudtrail.request_parameters|contains: ['0.0.0.0/0', '::/0']
+  condition: selection
+tags: [attack.defense_impairment, attack.t1686.001]
+level: high
+ala: {family: cloud, entity: user}
+---
+title: Azure network security rule created or changed
+id: ala-uc11-azure-nsg
+status: stable
+logsource: {product: azure, service: activitylogs}
+detection:
+  selection:
+    operationName|contains: MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/SECURITYRULES/WRITE
+  condition: selection
+tags: [attack.defense_impairment, attack.t1686.001]
+level: low        # "opened to the whole internet" is ala-cloud-firewall-open, level high
+ala: {family: cloud, entity: user}
+---
+title: GCP firewall rule created or changed
+id: ala-uc11-gcp-firewall
+status: stable
+logsource: {product: gcp, service: gcp.audit}
+detection:
+  selection:
+    event.action|endswith: [compute.firewalls.insert, compute.firewalls.patch, compute.firewalls.update]
+  condition: selection
+tags: [attack.defense_impairment, attack.t1686.001]
+level: low        # "opened to the whole internet" is ala-cloud-firewall-open, level high
+ala: {family: cloud, entity: user}
+---
+title: Entra ID user created
+id: ala-uc11-entra-user-created
+status: stable
+logsource: {product: azure, service: auditlogs}
+detection:
+  selection:
+    event.action: Add user
+  condition: selection
+tags: [attack.persistence, attack.t1136.003]
+level: medium
+ala: {family: iam, entity: user}
+---
+title: Kubernetes exec into a running pod
+id: ala-uc11-k8s-exec
+status: stable
+logsource: {product: kubernetes, service: audit}
+detection:
+  selection:
+    event.action: [create:pods/exec, create:pods/attach]
+  condition: selection
+tags: [attack.execution, attack.t1609]
+level: medium
+ala: {family: cloud, entity: user}
+---
+title: Kubernetes cluster role binding created
+id: ala-uc11-k8s-clusterrolebinding
+status: stable
+logsource: {product: kubernetes, service: audit}
+detection:
+  selection:
+    event.action: [create:clusterrolebindings, update:clusterrolebindings, patch:clusterrolebindings]
+  condition: selection
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098]
+level: medium
+ala: {family: cloud, entity: user}
+---
+title: Kubernetes anonymous API access succeeded
+id: ala-uc11-k8s-anonymous
+status: stable
+logsource: {product: kubernetes, service: audit}
+detection:
+  selection:
+    user.name: system:anonymous
+    event.outcome: success
+  condition: selection
+tags: [attack.initial_access, attack.t1078]
+level: high
+ala: {family: cloud, entity: ip}
+---
+title: Kubernetes secrets listed by a non-system identity
+id: ala-uc11-k8s-secrets
+status: stable
+logsource: {product: kubernetes, service: audit}
+detection:
+  selection:
+    event.action: [list:secrets, get:secrets, watch:secrets]
+  filter_system:
+    user.name|startswith: ['system:kube-', 'system:node:', 'system:serviceaccount:kube-system:']
+  condition: selection and not filter_system
+tags: [attack.credential_access, attack.t1552.007]
+level: medium
+ala: {family: cloud, entity: user}
+---
+title: Remote administration port reachable from the internet
+id: ala-net-inbound-admin-port
+status: stable
+logsource: {category: firewall}
+detection:
+  selection:
+    destination.port: [22, 23, 445, 3389, 5900, 5985, 5986]
+    event.type: allowed
+  filter_internal:
+    source.ip|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 100.64.0.0/10, "fc00::/7"]
+  condition: selection and not filter_internal
+tags: [attack.initial_access, attack.t1133]
+level: medium
+ala: {family: network, entity: ip}
+---
+title: DNS query to a tunnelling or dynamic-DNS service
+id: ala-net-dns-tunnel-service
+status: stable
+logsource: {category: dns}
+detection:
+  selection:
+    dns.question.registered_domain: [ngrok.io, ngrok-free.app, trycloudflare.com, duckdns.org, no-ip.com, ddns.net, serveo.net, localtunnel.me, pagekite.me, dnslog.cn, interact.sh, oast.fun, burpcollaborator.net]
+  condition: selection
+tags: [attack.command_and_control, attack.t1572, attack.t1568]
+level: medium
+ala: {family: dns_host, entity: host}
+---
+title: DNS query to a tunnelling or dynamic-DNS service (Sysmon)
+id: ala-net-dns-tunnel-service-sysmon
+status: stable
+logsource: {product: windows, category: dns_query}
+detection:
+  selection:
+    QueryName|endswith: [.ngrok.io, .ngrok-free.app, .trycloudflare.com, .duckdns.org, .no-ip.com, .ddns.net, .serveo.net, .dnslog.cn, .interact.sh, .oast.fun]
+  condition: selection
+tags: [attack.command_and_control, attack.t1572, attack.t1568]
+level: medium
+ala: {family: dns_host, entity: host}

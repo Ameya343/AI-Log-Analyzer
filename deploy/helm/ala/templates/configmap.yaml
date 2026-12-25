@@ -1,0 +1,22 @@
+{{- if and .Values.scaleOut.enabled (not (dig "store" "url" "" .Values.config)) -}}
+{{- fail "scaleOut.enabled needs config.store.url (PostgreSQL shared by every pod)" -}}
+{{- end -}}
+{{- if and .Values.scaleOut.enabled (not (dig "bus" "bootstrap_servers" "" .Values.config)) -}}
+{{- fail "scaleOut.enabled needs config.bus.bootstrap_servers (Kafka or Redpanda)" -}}
+{{- end -}}
+{{- $cfg := deepCopy .Values.config -}}
+{{- $cfg = mergeOverwrite $cfg (dict "data_dir" "/var/lib/ala") -}}
+{{- if .Values.scaleOut.enabled -}}
+{{- $bus := dict "type" "kafka" -}}
+{{- if hasKey $cfg "bus" }}{{ $bus = mergeOverwrite (deepCopy $cfg.bus) $bus }}{{ end -}}
+{{- $_ := set $cfg "bus" $bus -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ala.fullname" . }}
+  labels:
+    {{- include "ala.labels" . | nindent 4 }}
+data:
+  ala.yaml: |
+    {{- toYaml $cfg | nindent 4 }}

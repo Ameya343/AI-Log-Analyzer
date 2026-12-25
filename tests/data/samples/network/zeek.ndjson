@@ -1,0 +1,3 @@
+{"_path":"dns","ts":1795690600.5,"uid":"Cdns1","id.orig_h":"10.0.0.31","id.orig_p":51000,"id.resp_h":"10.0.0.53","id.resp_p":53,"proto":"udp","trans_id":9001,"query":"login.bank-secure.co.in","qtype_name":"A","rcode_name":"NOERROR","answers":["203.0.113.66"],"TTLs":[30.0]}
+{"_path":"http","ts":1795690601.0,"uid":"Chttp1","id.orig_h":"10.0.0.31","id.orig_p":51010,"id.resp_h":"203.0.113.66","id.resp_p":80,"method":"POST","host":"login.bank-secure.co.in","uri":"/auth","user_agent":"Mozilla/5.0","status_code":200,"request_body_len":120,"response_body_len":800,"username":"jdoe","password":"Summer2026!"}
+{"_path":"notice","ts":1795690602.0,"note":"Scan::Port_Scan","msg":"10.0.0.66 scanned at least 15 unique ports of host 10.0.0.5 in 0m3s","src":"10.0.0.66","dst":"10.0.0.5"}

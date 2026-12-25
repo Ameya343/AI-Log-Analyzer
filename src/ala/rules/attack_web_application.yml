@@ -1,0 +1,148 @@
+# Attacks on the sign-in and the access control of a web site or API, seen in the web server's own log.
+# The rules look at behaviour (who is refused, how often, and what works afterwards), so they need no address of
+# a particular site. They count per client address: behind a load balancer or CDN, log the visitor's real address,
+# or many people look like one.
+# What a web log cannot show: a site that answers a wrong and a right password with the same status.
+title: Web sign-in refused
+id: ala-web-login-refused
+description: >
+  Base rule. One refused sign-in is normal; the rules below count them. Pages such as login.php and login.aspx
+  answer a wrong password with the form once more (status 200) and a right one with a redirect.
+logsource: {category: webserver}
+detection:
+  post: {cs-method: POST}
+  page: {cs-uri-stem|re: '(?i)/([\w-]*(log[-_]?in|log[-_]?on|sign[-_]?in)|auth(enticate)?|sessions?|token|j_security_check|xmlrpc)(\.\w+)?/?$'}
+  refused: {sc-status: [400, 401, 403, 422, 423, 429]}
+  form: {cs-uri-stem|re: '(?i)/[\w-]*(log[-_]?in|log[-_]?on|sign[-_]?in)\.(php|aspx?|jsp|cgi|cfm|do|html?)$'}
+  again: {sc-status: 200}
+  condition: post and ((page and refused) or (form and again))
+level: informational
+tags: [attack.credential_access, attack.t1110]
+ala: {family: network, entity: ip, generate: false}
+---
+title: Web sign-in accepted
+id: ala-web-login-accepted
+description: Base rule. Only of interest after many refused attempts.
+logsource: {category: webserver}
+detection:
+  post: {cs-method: POST}
+  page: {cs-uri-stem|re: '(?i)/([\w-]*(log[-_]?in|log[-_]?on|sign[-_]?in)|auth(enticate)?|sessions?|token|j_security_check)(\.\w+)?/?$'}
+  worked: {sc-status: [200, 201, 204, 302, 303]}
+  form: {cs-uri-stem|re: '(?i)/[\w-]*(log[-_]?in|log[-_]?on|sign[-_]?in)\.(php|aspx?|jsp|cgi|cfm|do|html?)$'}
+  again: {sc-status: 200}
+  condition: post and page and worked and not (form and again)
+level: informational
+tags: [attack.initial_access, attack.t1078]
+ala: {family: network, entity: ip, generate: false}
+---
+title: Password guessing on a web sign-in
+id: ala-web-login-guessing
+description: One address was refused ten or more times within five minutes at the sign-in of a web site or API.
+correlation: {type: event_count, rules: [ala-web-login-refused], group-by: [c-ip], timespan: 5m, condition: {gte: 10}}
+falsepositives: [Many people behind one address, An application that keeps sending an old password]
+level: medium
+tags: [attack.credential_access, attack.t1110, attack.t1110.001]
+ala: {family: network, entity: ip}
+---
+title: Web sign-in worked after many refused attempts
+id: ala-web-login-guessed
+description: >
+  Ten refused sign-ins from one address, and then one that worked, within fifteen minutes. The password was
+  probably guessed. Find out which account it was, end its sessions and change its password.
+correlation:
+  type: temporal_ordered
+  rules: [ala-web-login-refused, ala-web-login-refused, ala-web-login-refused, ala-web-login-refused, ala-web-login-refused,
+          ala-web-login-refused, ala-web-login-refused, ala-web-login-refused, ala-web-login-refused, ala-web-login-refused,
+          ala-web-login-accepted]
+  group-by: [c-ip]
+  timespan: 15m
+falsepositives: [Many people behind one address]
+level: high
+tags: [attack.credential_access, attack.initial_access, attack.t1110.001, attack.t1078]
+ala: {family: network, entity: ip}
+---
+title: Administration address of a web site refused
+id: ala-web-admin-refused
+description: >
+  Base rule. Status 403 means that the visitor is known but not allowed. 401 is left out: an administrator whose
+  session has ended gets it on every open page.
+logsource: {category: webserver}
+detection:
+  page: {cs-uri-stem|re: '(?i)/([\w-]*admin(istrator|istration)?|manage(r|ment)?|internal|private|actuator|console)(\.\w+)?(/|$)'}
+  refused: {sc-status: 403}
+  for_everybody: {cs-uri-stem|endswith: [/admin-ajax.php, /admin-post.php]}
+  condition: page and refused and not for_everybody
+level: informational
+tags: [attack.privilege_escalation, attack.t1068]
+ala: {family: network, entity: ip, generate: false}
+---
+title: Administration address of a web site opened
+id: ala-web-admin-opened
+description: Base rule. Daily work for an administrator; of interest after a refusal.
+logsource: {category: webserver}
+detection:
+  page: {cs-uri-stem|re: '(?i)/([\w-]*admin(istrator|istration)?|manage(r|ment)?|internal|private|actuator|console)(\.\w+)?(/|$)'}
+  worked: {sc-status: [200, 201, 202, 204]}
+  for_everybody: {cs-uri-stem|endswith: [/admin-ajax.php, /admin-post.php]}
+  condition: page and worked and not for_everybody
+level: informational
+tags: [attack.privilege_escalation, attack.t1068]
+ala: {family: network, entity: ip, generate: false}
+---
+title: Administration pages of a web site probed
+id: ala-web-admin-probing
+description: One address was refused at five or more different administration pages within ten minutes.
+correlation: {type: value_count, rules: [ala-web-admin-refused], group-by: [c-ip], timespan: 10m, condition: {field: cs-uri-stem, gte: 5}}
+falsepositives: [Somebody whose role was just changed, Many people behind one address]
+level: medium
+tags: [attack.privilege_escalation, attack.initial_access, attack.t1068, attack.t1190]
+ala: {family: network, entity: ip}
+---
+title: Administration page opened after it was refused
+id: ala-web-admin-after-refusal
+description: >
+  An administration page refused an address and then opened for the same address within half an hour. That happens
+  when a stronger account is taken over, when a session is forged, or when the check itself has a gap.
+correlation: {type: temporal_ordered, rules: [ala-web-admin-refused, ala-web-admin-opened], group-by: [c-ip, cs-uri-stem], timespan: 30m}
+falsepositives: [Somebody who asked for the right and got it, Many people behind one address]
+level: high
+tags: [attack.privilege_escalation, attack.t1068, attack.t1078]
+ala: {family: network, entity: ip}
+---
+title: List of users or accounts read through an administration address
+id: ala-web-account-list
+description: Daily work for an administrator, so it raises no alert of its own. It is added to an incident that is already open for the same address.
+logsource: {category: webserver}
+detection:
+  page: {cs-uri-stem|re: '(?i)/([\w-]*admin(istrator|istration)?|manage(r|ment)?|internal)/([\w.-]+/)*(users?|accounts?|members|customers|subscribers)(\.\w+)?/?$'}
+  read: {cs-method: GET, sc-status: 200}
+  condition: page and read
+falsepositives: [Administrators at work]
+level: low
+tags: [attack.collection, attack.t1213]
+ala: {family: network, entity: ip}
+---
+title: Address that does not exist on a web server
+id: ala-web-not-found
+description: >
+  Base rule. Broken links are normal; the next rule counts how many different ones a visitor tries. Own people who
+  browse the internet, as a network sensor sees them, are not visitors of an own site and are left out.
+logsource: {category: webserver}
+detection:
+  missing: {sc-status: 404}
+  from_inside: {c-ip|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 'fc00::/7']}
+  server_known: {DestinationIp|exists: true}
+  server_inside: {DestinationIp|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 'fc00::/7']}
+  condition: missing and not (from_inside and server_known and not server_inside)
+level: informational
+tags: [attack.reconnaissance, attack.t1595]
+ala: {family: network, entity: ip, generate: false}
+---
+title: Search for hidden pages or items on a web server
+id: ala-web-discovery
+description: One address asked for twenty or more different addresses that do not exist within ten minutes, as tools do that try names from a list or count through item numbers.
+correlation: {type: value_count, rules: [ala-web-not-found], group-by: [c-ip], timespan: 10m, condition: {field: c-uri, gte: 20}}
+falsepositives: [Search engines that follow old links, A page with many missing pictures, Many people behind one address]
+level: medium
+tags: [attack.reconnaissance, attack.t1595.003]
+ala: {family: network, entity: ip}

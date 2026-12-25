@@ -1,0 +1,40 @@
+# systemd unit for ALA. Installed to /lib/systemd/system/ala.service by the .deb.
+# Enable with:  sudo systemctl enable --now ala
+# The master key must be provided out-of-band (not in the unit): drop it in an environment file
+# readable only by root, e.g. /etc/ala/ala.env containing  ALA_MASTER_KEY=...
+[Unit]
+Description=AI Log Analyzer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# a dedicated unprivileged user; create it with:  sudo useradd --system --home /var/lib/ala ala
+User=ala
+Group=ala
+Environment=ALA_CONFIG=/etc/ala/ala.yaml
+# the ./var of the configuration would be /etc/ala/var, which ProtectSystem makes read-only
+Environment=ALA__DATA_DIR=/var/lib/ala
+EnvironmentFile=-/etc/ala/ala.env
+ExecStart=/opt/ala/ala serve
+Restart=on-failure
+RestartSec=5
+
+# hardening: ALA needs no elevated access, so take it away
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+StateDirectory=ala
+ReadWritePaths=/var/lib/ala
+
+[Install]
+WantedBy=multi-user.target

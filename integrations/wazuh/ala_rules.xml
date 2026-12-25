@@ -1,0 +1,52 @@
+<!--
+  Rules for ALA alerts. Install: /var/ossec/etc/rules/ala_rules.xml, then restart the manager.
+  IDs 110000-110009 sit in Wazuh's range for local rules (100000-120000); renumber if they clash.
+  Severity mapping: low 3, medium 7, high 10, critical 13; a critical multi-stage incident 14.
+  Only accept these messages from the ALA host: set <allowed-ips> in ossec.conf (see
+  ossec_remote.conf) and, optionally, uncomment <location> below. The full signed alert is in
+  the Wazuh indexer (index ala-alerts-*) and in ALA itself.
+-->
+<group name="ala,">
+
+  <rule id="110000" level="0">
+    <decoded_as>ala</decoded_as>
+    <!-- <location>10.0.5.20</location> -->
+    <description>ALA alert</description>
+  </rule>
+
+  <rule id="110001" level="3">
+    <if_sid>110000</if_sid>
+    <field name="severity">^low$</field>
+    <description>ALA (low): $(title)</description>
+    <group>ala_low,</group>
+  </rule>
+
+  <rule id="110002" level="7">
+    <if_sid>110000</if_sid>
+    <field name="severity">^medium$</field>
+    <description>ALA (medium): $(title)</description>
+    <group>ala_medium,</group>
+  </rule>
+
+  <rule id="110003" level="10">
+    <if_sid>110000</if_sid>
+    <field name="severity">^high$</field>
+    <description>ALA (high): $(title)</description>
+    <group>ala_high,</group>
+  </rule>
+
+  <rule id="110004" level="13">
+    <if_sid>110000</if_sid>
+    <field name="severity">^critical$</field>
+    <description>ALA (critical): $(title)</description>
+    <group>ala_critical,</group>
+  </rule>
+
+  <rule id="110005" level="14">
+    <if_sid>110004</if_sid>
+    <field name="type">^incident$</field>
+    <description>ALA critical incident: $(title)</description>
+    <group>ala_critical,ala_incident,</group>
+  </rule>
+
+</group>

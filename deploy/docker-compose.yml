@@ -1,0 +1,57 @@
+# Single node: API, analyst console, connectors and detection in one container (SQLite on a volume).
+#
+#   mkdir -p deploy/secrets && docker run --rm ala:1.0.0 keygen > deploy/secrets/ala_master_key
+#   cp deploy/ala.small.yaml deploy/ala.yaml          # starts as it is; ala.example.yaml explains every setting
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker compose -f deploy/docker-compose.yml exec ala ala user create --username admin --roles admin
+#
+# Optional profiles:  --profile llm (local Ollama)   --profile mail (Mailpit test inbox on :8025)
+name: ala
+
+services:
+  ala:
+    build: {context: .., dockerfile: Dockerfile}
+    image: ala:1.0.0
+    command: ["serve", "--host", "0.0.0.0", "--port", "8443", "--with-connectors"]
+    environment:
+      ALA__SECURITY__MASTER_KEY: file:/run/secrets/ala_master_key
+    secrets: [ala_master_key]
+    volumes:
+      - ala-data:/var/lib/ala
+      - ./ala.yaml:/etc/ala/ala.yaml:ro
+    ports:
+      - "127.0.0.1:8443:8443"      # publish beyond localhost only behind TLS (api.tls_cert or a reverse proxy)
+      # - "5514:5514/udp"          # syslog connector, if configured
+      # - "5514:5514/tcp"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    stop_grace_period: 30s          # time to flush the graph and save detection state
+
+  ollama:
+    profiles: [llm]
+    image: ollama/ollama
+    volumes: [ollama:/root/.ollama]
+    # NVIDIA GPU (needs the NVIDIA container toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    # Pull the model `ala llm recommend` suggests:  docker compose exec ollama ollama pull qwen3.5:4b
+    # ALA config: llm.enabled: true, llm.endpoint: http://ollama:11434
+    restart: unless-stopped
+
+  mailpit:
+    profiles: [mail]
+    image: axllent/mailpit
+    ports: ["127.0.0.1:8025:8025"]  # web inbox; ALA config: notify.smtp {host: mailpit, port: 1025, starttls: false}
+
+secrets:
+  ala_master_key:
+    file: ./secrets/ala_master_key
+
+volumes:
+  ala-data: {}
+  ollama: {}

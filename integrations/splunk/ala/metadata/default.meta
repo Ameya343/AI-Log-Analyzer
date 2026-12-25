@@ -1,0 +1,20 @@
+[]
+access = read : [ * ], write : [ admin ]
+export = none
+
+# Field extractions, the CIM eventtype/tag and the index macro must work in every app
+# (Enterprise Security included), so they are exported system-wide.
+[props]
+export = system
+
+[eventtypes]
+export = system
+
+[tags]
+export = system
+
+[macros]
+export = system
+
+[savedsearches]
+owner = admin

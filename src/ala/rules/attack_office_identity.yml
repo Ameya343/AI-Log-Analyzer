@@ -1,0 +1,226 @@
+# ATT&CK techniques in office suites and identity services: Microsoft 365, Google Workspace, Entra ID and Okta.
+title: Mail rule that hides or forwards messages
+id: ala-m365-hiding-rule
+description: A mailbox rule moves, deletes or forwards messages, often those about payments, so that the owner does not see them.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: mail.rule, event.outcome: success}
+  act: {ala.native|contains: [DeleteMessage, MoveToFolder, ForwardTo, RedirectTo, ForwardAsAttachmentTo, MarkAsRead, SoftDeleteMessage]}
+  condition: sel and act
+level: high
+tags: [attack.stealth, attack.collection, attack.persistence, attack.t1564.008, attack.t1114.003, attack.t1137.005]
+ala: {entity: user, labels: [cloud, mail]}
+---
+title: Mail rule about payments
+id: ala-m365-payment-rule
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: mail.rule, event.outcome: success}
+  words: {ala.native|contains: [invoice, payment, wire transfer, bank detail, payroll, IBAN, remittance, rechnung, factura]}
+  condition: sel and words
+level: critical
+tags: [attack.impact, attack.stealth, attack.t1657, attack.t1564.008]
+ala: {entity: user, labels: [cloud, mail]}
+---
+title: Mail of a mailbox or the whole company forwarded elsewhere
+id: ala-m365-forwarding
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: mail.forward, event.outcome: success}
+  to: {ala.native|contains: [ForwardingSmtpAddress, ForwardingAddress, RedirectMessageTo, BlindCopyTo, AutoForwardEnabled, email_forwarding_out_of_domain]}
+  condition: sel and to
+level: high
+tags: [attack.collection, attack.t1114, attack.t1114.003]
+ala: {entity: user, labels: [cloud, mail]}
+---
+title: Access to another mailbox granted
+id: ala-m365-delegate
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: mail.delegate, event.outcome: success}
+  sys: {user.name|contains: ['NT AUTHORITY\SYSTEM', NT SERVICE]}
+  condition: sel and not sys
+level: medium
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098.002]
+ala: {entity: user, labels: [cloud, mail]}
+---
+title: Mailbox opened
+id: ala-m365-mail-read
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: mail.read}
+  app: {ala.native|contains: ['"ClientInfoString":"Client=REST', '"ClientInfoString":"Client=WebServices', '"MailAccessType":"Sync"', AppId]}
+  condition: sel and app
+level: informational
+tags: [attack.collection]
+ala: {entity: user, labels: [cloud, mail], generate: false}
+---
+title: One identity reads many mailboxes by program
+id: ala-m365-mass-mail-read
+correlation: {type: event_count, rules: [ala-m365-mail-read], group-by: [ala.user.canonical], timespan: 10m, condition: {gte: 200}}
+level: high
+tags: [attack.collection, attack.t1114.002]
+---
+title: Mailbox exported
+id: ala-m365-mail-export
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: mail.export, event.outcome: success}
+  condition: sel
+falsepositives: [Legal department]
+level: high
+tags: [attack.collection, attack.t1114.002]
+ala: {entity: user, labels: [cloud, mail]}
+---
+title: Mail erased for good
+id: ala-m365-mail-deleted
+logsource: {category: cloud_audit}
+detection:
+  sel: {event.action: [HardDelete, SoftDelete], event.provider: Exchange, event.outcome: success}
+  condition: sel
+level: informational
+tags: [attack.stealth, attack.t1070.008]
+ala: {entity: user, labels: [cloud, mail], generate: false}
+---
+title: Many mails erased from a mailbox
+id: ala-m365-mailbox-cleared
+correlation: {type: event_count, rules: [ala-m365-mail-deleted], group-by: [ala.user.canonical], timespan: 15m, condition: {gte: 100}}
+level: high
+tags: [attack.stealth, attack.t1070.008]
+---
+title: File downloaded or synchronised from cloud storage
+id: ala-m365-file-download
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: file.download, event.outcome: success}
+  condition: sel
+level: informational
+tags: [attack.collection]
+ala: {entity: user, labels: [cloud], generate: false}
+---
+title: Many files downloaded from cloud storage by one person
+id: ala-m365-mass-download
+correlation: {type: event_count, rules: [ala-m365-file-download], group-by: [ala.user.canonical], timespan: 15m, condition: {gte: 250}}
+level: high
+tags: [attack.collection, attack.exfiltration, attack.t1213, attack.t1213.002, attack.t1530, attack.t1567.002]
+---
+title: Chat history read or exported
+id: ala-m365-chat-read
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: chat.read, event.action: [MessagesListed, ChatRetrieved, MessagesExported]}
+  condition: sel
+level: medium
+tags: [attack.collection, attack.credential_access, attack.t1213.005, attack.t1552.008]
+ala: {entity: user, labels: [cloud]}
+---
+title: Chat with a person outside the company started
+id: ala-m365-external-chat
+description: Attackers write to employees through the chat program and pretend to be the help desk.
+logsource: {product: m365, service: audit}
+detection:
+  sel: {Operation: [ChatCreated, MessageSent, MeetingParticipantDetail], ParticipantInfo.HasForeignTenantUsers: true}
+  help: {ala.native|contains: [Help Desk, HelpDesk, IT Support, Security Team, Service Desk]}
+  condition: sel and help
+level: high
+tags: [attack.initial_access, attack.stealth, attack.t1566.003, attack.t1684, attack.t1684.001]
+ala: {entity: user, labels: [cloud]}
+---
+title: Mail with a forged sender or impersonated person delivered
+id: ala-m365-spoofed-mail
+logsource: {product: m365, service: threat_management}
+detection:
+  sel: {DetectionMethod|contains: [Spoof, Impersonation, DMARC]}
+  through: {DeliveryAction: [Delivered, DeliveredAsSpam, DeliveredToJunk]}
+  condition: sel and through
+level: medium
+tags: [attack.stealth, attack.initial_access, attack.t1684.001, attack.t1684.002, attack.t1566]
+ala: {entity: user, labels: [cloud, mail]}
+---
+title: Account sends suspicious mail inside the company
+id: ala-m365-internal-phishing
+logsource: {product: m365, service: threat_management}
+detection:
+  sel: {eventName|contains: [Suspicious email sending patterns detected, Email sending limit exceeded, User restricted from sending email, Internal phishing, Unusual increase in email reported as phish]}
+  condition: sel
+level: high
+tags: [attack.lateral_movement, attack.t1534]
+ala: {entity: user, labels: [cloud, mail]}
+---
+title: Mailbox flooded with mail
+id: ala-m365-mail-bombing
+description: The flood hides a warning, or prepares a call from a false help desk.
+logsource: {product: m365}
+detection:
+  sel: {ala.native|contains: [Mail bombing, MailBombing, Email bombing]}
+  condition: sel
+level: high
+tags: [attack.impact, attack.t1667]
+ala: {entity: user, labels: [cloud, mail]}
+---
+title: Session or token used from a place that does not fit
+id: ala-idp-stolen-session
+logsource: {category: cloud_audit}
+detection:
+  okta: {event.action: [user.session.context.change, security.session.detect_client_roaming, user.session.impersonation.initiate]}
+  condition: okta
+level: medium
+tags: [attack.lateral_movement, attack.credential_access, attack.t1550.004, attack.t1539]
+ala: {entity: user, labels: [cloud]}
+---
+title: Microsoft reports a stolen or forged token
+id: ala-idp-token-risk
+logsource: {product: azure, service: riskdetection}
+detection:
+  stolen: {riskEventType: [anomalousToken, attackerinTheMiddle, suspiciousBrowser, unfamiliarFeatures]}
+  forged: {riskEventType: [tokenIssuerAnomaly, anomalousUserActivity]}
+  condition: stolen or forged
+level: high
+tags: [attack.credential_access, attack.lateral_movement, attack.t1550.004, attack.t1606, attack.t1606.001, attack.t1606.002, attack.t1111, attack.t1557]
+ala: {entity: user, labels: [cloud]}
+---
+title: Higher cloud rights taken for a limited time
+id: ala-idp-temporary-elevation
+logsource: {category: cloud_audit}
+detection:
+  azure: {event.action|contains: [elevateAccess, PIM activation]}
+  gcp: {event.action|endswith: [GenerateAccessToken, CreateGrant]}
+  aws: {event.action: AssumeRoot}
+  ok: {event.outcome: success}
+  condition: ok and 1 of azure or ok and 1 of gcp or ok and aws
+falsepositives: [Normal use of just-in-time administration]
+level: medium
+tags: [attack.privilege_escalation, attack.t1548.005]
+ala: {entity: user, labels: [cloud, privilege]}
+---
+title: Address book or directory of the office suite read by a program
+id: ala-m365-address-book
+logsource: {product: m365}
+detection:
+  sel: {Operation: [Get-Recipient, Get-GlobalAddressList, Get-User, SearchDirectory]}
+  condition: sel
+level: low
+tags: [attack.discovery, attack.t1087.003, attack.t1087.004]
+ala: {entity: user, labels: [cloud]}
+---
+title: Shared document replaced by a program or script
+id: ala-m365-tainted-share
+logsource: {category: cloud_audit}
+detection:
+  sel: {event.action: [FileUploaded, FileModified, FileRenamed], event.provider: [SharePoint, OneDrive]}
+  kind: {file.path|endswith: [.lnk, .url, .hta, .js, .vbs, .scr, .exe, .iso, .svg, .html]}
+  condition: sel and kind
+level: medium
+tags: [attack.lateral_movement, attack.t1080]
+ala: {entity: user, labels: [cloud]}
+---
+title: Lookalike account name created in the cloud
+id: ala-idp-lookalike-account
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: user.create, event.outcome: success}
+  name: {ala.native|re: '(?i)"(admin\d+|administrator\w+|support\d*|helpdesk\d*|backup_?admin|azuread_?sync|root\d+|svc_?admin|test_?admin)(@[\w.-]+)?"'}
+  condition: sel and name
+level: high
+tags: [attack.stealth, attack.persistence, attack.t1036.010, attack.t1136.003]
+ala: {entity: user, labels: [cloud]}

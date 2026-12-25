@@ -1,0 +1,293 @@
+{
+  "index_patterns": [
+    "ala-alerts-*"
+  ],
+  "priority": 200,
+  "_meta": {
+    "description": "ALA signed alerts and incidents (ECS). Unknown fields stay in _source but are not indexed."
+  },
+  "template": {
+    "settings": {
+      "index.number_of_shards": 1,
+      "index.mapping.total_fields.limit": 1000,
+      "index.lifecycle.name": "ala-alerts"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "@timestamp": {
+          "type": "date"
+        },
+        "message": {
+          "type": "text"
+        },
+        "event": {
+          "properties": {
+            "kind": {
+              "type": "keyword"
+            },
+            "severity": {
+              "type": "long"
+            },
+            "created": {
+              "type": "date"
+            },
+            "ingested": {
+              "type": "date"
+            },
+            "id": {
+              "type": "keyword"
+            },
+            "module": {
+              "type": "keyword"
+            },
+            "dataset": {
+              "type": "keyword"
+            },
+            "start": {
+              "type": "date"
+            },
+            "end": {
+              "type": "date"
+            },
+            "action": {
+              "type": "keyword"
+            }
+          }
+        },
+        "rule": {
+          "properties": {
+            "id": {
+              "type": "keyword"
+            },
+            "name": {
+              "type": "keyword",
+              "fields": {
+                "text": {
+                  "type": "text"
+                }
+              }
+            },
+            "ruleset": {
+              "type": "keyword"
+            },
+            "author": {
+              "type": "keyword"
+            },
+            "license": {
+              "type": "keyword"
+            },
+            "reference": {
+              "type": "keyword"
+            }
+          }
+        },
+        "threat": {
+          "properties": {
+            "framework": {
+              "type": "keyword"
+            },
+            "tactic": {
+              "properties": {
+                "id": {
+                  "type": "keyword"
+                },
+                "name": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "technique": {
+              "properties": {
+                "id": {
+                  "type": "keyword"
+                },
+                "name": {
+                  "type": "keyword"
+                },
+                "subtechnique": {
+                  "properties": {
+                    "id": {
+                      "type": "keyword"
+                    },
+                    "name": {
+                      "type": "keyword"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "related": {
+          "properties": {
+            "ip": {
+              "type": "ip",
+              "ignore_malformed": true
+            },
+            "user": {
+              "type": "keyword"
+            },
+            "hosts": {
+              "type": "keyword"
+            }
+          }
+        },
+        "host": {
+          "properties": {
+            "name": {
+              "type": "keyword"
+            }
+          }
+        },
+        "user": {
+          "properties": {
+            "name": {
+              "type": "keyword"
+            }
+          }
+        },
+        "source": {
+          "properties": {
+            "ip": {
+              "type": "ip",
+              "ignore_malformed": true
+            }
+          }
+        },
+        "cloud": {
+          "properties": {
+            "provider": {
+              "type": "keyword"
+            },
+            "account": {
+              "properties": {
+                "id": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "region": {
+              "type": "keyword"
+            },
+            "service": {
+              "properties": {
+                "name": {
+                  "type": "keyword"
+                }
+              }
+            }
+          }
+        },
+        "ala": {
+          "properties": {
+            "alert": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "keyword"
+            },
+            "tenant": {
+              "type": "keyword"
+            },
+            "detection_id": {
+              "type": "keyword"
+            },
+            "incident_id": {
+              "type": "keyword"
+            },
+            "score": {
+              "type": "integer"
+            },
+            "severity": {
+              "type": "keyword"
+            },
+            "status": {
+              "type": "keyword"
+            },
+            "family": {
+              "type": "keyword"
+            },
+            "count": {
+              "type": "long"
+            },
+            "labels": {
+              "type": "keyword"
+            },
+            "attack_release": {
+              "type": "keyword"
+            },
+            "entity": {
+              "properties": {
+                "type": {
+                  "type": "keyword"
+                },
+                "value": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "evidence_event_ids": {
+              "type": "keyword"
+            },
+            "detection_ids": {
+              "type": "keyword"
+            },
+            "explanation": {
+              "properties": {
+                "summary": {
+                  "type": "text"
+                }
+              }
+            },
+            "incident": {
+              "properties": {
+                "id": {
+                  "type": "keyword"
+                },
+                "score": {
+                  "type": "integer"
+                },
+                "severity": {
+                  "type": "keyword"
+                },
+                "title": {
+                  "type": "keyword"
+                }
+              }
+            },
+            "signature": {
+              "type": "keyword",
+              "index": false,
+              "doc_values": false
+            },
+            "components": {
+              "type": "object",
+              "enabled": false
+            },
+            "pivots": {
+              "type": "object",
+              "enabled": false
+            },
+            "model": {
+              "type": "object",
+              "enabled": false
+            },
+            "stage_order": {
+              "type": "object",
+              "enabled": false
+            },
+            "score_breakdown": {
+              "type": "object",
+              "enabled": false
+            },
+            "breach": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        }
+      }
+    }
+  }
+}

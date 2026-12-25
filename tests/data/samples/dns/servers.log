@@ -1,0 +1,5 @@
+26-Nov-2026 10:50:01.123 client @0x7f3a2c001a20 10.0.0.12#53321 (aGVsbG8.t.evil-c2.net): query: aGVsbG8.t.evil-c2.net IN TXT +E(0)K (10.0.0.53)
+26-Nov-2026 10:50:02.000 client @0x7f3a2c001a20 10.0.0.12#53322 (www.example.com): query-response: www.example.com IN A NOERROR +A www.example.com. 300 IN A 93.184.215.14;
+[1795690203] unbound[1234:0] info: 10.0.0.15 updates.vendor.com. A IN NXDOMAIN 0.001200 0 120
+Nov 26 10:50:04 gw dnsmasq[900]: query[A] login.bank-secure.co.in from 10.0.0.31
+11/26/2026 10:50:05 AM 0E2C PACKET  000001D2C3B4A5F0 UDP Rcv 10.0.0.44     b1c3   Q [0001   D   NOERROR] A      (3)www(6)google(3)com(0)

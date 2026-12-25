@@ -1,0 +1,33 @@
+id: pci_dss_4_0_1
+name: PCI DSS v4.0.1
+retention_days: 365
+hot_days: 90
+note: Requirement titles are paraphrased; scope applies to the cardholder data environment (CDE).
+controls:
+  - {id: "7.2.1", title: Access assigned by role and least privilege, checks: [access_review]}
+  - {id: "8.4.1", title: MFA for administrative access into the CDE, checks: [privileged_mfa]}
+  - {id: "10.2.1", title: Audit logs enabled for all system components, checks: [log_sources_active]}
+  - {id: "10.2.1.2", title: Actions by administrative accounts logged, checks: [log_sources_active],
+     techniques: [T1098, T1078]}
+  - {id: "10.2.1.4", title: Invalid logical access attempts logged, checks: [log_sources_active], techniques: [T1110]}
+  - {id: "10.2.1.5", title: Changes to identification and authentication credentials logged,
+     checks: [log_sources_active], techniques: [T1098, T1136]}
+  - {id: "10.2.1.6", title: Stopping or pausing of audit logs logged, checks: [log_sources_active],
+     techniques: [T1685]}
+  - {id: "10.3.2", title: Audit log files protected from modification, checks: [audit_trail_integrity, encryption_at_rest]}
+  - {id: "10.4.1", title: Security events reviewed at least daily, checks: [alert_triage_sla]}
+  - {id: "10.4.1.1", title: Automated mechanisms used for audit log review, checks: [security_monitoring_active]}
+  - {id: "10.4.3", title: Exceptions and anomalies addressed, checks: [incident_response]}
+  - {id: "10.5.1", title: Audit history retained 12 months, 3 months immediately available,
+     checks: [retention_meets_minimum]}
+  - {id: "10.6.1", title: System clocks synchronised, checks: [time_sync]}
+  - {id: "10.7.2", title: Failures of critical security control systems detected and alerted,
+     checks: [log_sources_active, ids_coverage]}
+  - {id: "11.5.1", title: Intrusion detection or prevention at CDE perimeter and critical points,
+     checks: [ids_coverage]}
+  - {id: "11.5.1.1", title: IDS/IPS detects covert malware communication channels,
+     checks: [detection_coverage], techniques: [T1071.004, T1071, T1572]}
+  - {id: "12.10.1", title: Incident response plan exists and can be executed, checks: [notification_routes,
+     breach_timeliness]}
+  - {id: "12.10.5", title: IR plan includes monitoring and responding to security alerts,
+     checks: [alert_triage_sla, notification_routes]}

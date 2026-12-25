@@ -1,0 +1,16 @@
+ALA {{ .Chart.AppVersion }} is deployed ({{ ternary "scale-out" "single node" .Values.scaleOut.enabled }}).
+
+1. Create the first administrator (MFA enrolment is required at first login):
+   kubectl exec -it deploy/{{ include "ala.fullname" . }}-api -- ala user create --username admin --roles admin
+
+2. Open the console:
+{{- if .Values.ingress.enabled }}
+   https://{{ .Values.ingress.host }}/
+{{- else }}
+   kubectl port-forward svc/{{ include "ala.fullname" . }} 8443:{{ .Values.api.service.port }}   then https://127.0.0.1:8443/
+{{- end }}
+{{- if .Values.scaleOut.enabled }}
+
+3. Detect workers scale to at most pipeline.detect_partitions ({{ dig "pipeline" "detect_partitions" 12 .Values.config }}) pods;
+   correlate workers to at most bus.candidate_partitions.
+{{- end }}

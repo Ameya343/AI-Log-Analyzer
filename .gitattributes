@@ -1,0 +1,6 @@
+# the same line endings on every system: the shell scripts and Docker files must keep LF
+* text=auto eol=lf
+# data files are shipped exactly as they are
+src/ala/data/** -text
+*.mp4 binary
+*.jpg binary

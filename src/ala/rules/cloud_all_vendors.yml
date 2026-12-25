@@ -1,0 +1,715 @@
+# Rules for every cloud vendor at once. ala.cloud_action is the common name of an action (see cloud/actions.py), so a
+# rule here covers AWS, Azure/Entra ID, Microsoft 365, Google Cloud, Oracle Cloud, Alibaba Cloud, IBM Cloud, Okta,
+# GitHub and Kubernetes alike, as far as the vendor has such an action.
+title: Cloud logging switched off or deleted
+id: ala-cloud-logging-disabled
+status: stable
+description: Audit logging, flow logs or a log store was stopped, deleted or redirected. Attackers do this first so that the rest leaves no trace.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: logging.disable, event.outcome: success}
+  condition: sel
+falsepositives: [Planned retirement of a log store]
+level: high
+tags: [attack.defense_impairment, attack.t1685.002]
+ala: {entity: user, labels: [cloud, tamper]}
+---
+title: Cloud threat detection or security control switched off
+id: ala-cloud-detection-disabled
+description: A security service, alarm, firewall policy or mail protection was removed or weakened.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: detection.disable, event.outcome: success}
+  condition: sel
+falsepositives: [Change of security tooling]
+level: high
+tags: [attack.defense_impairment, attack.t1685, attack.t1686]
+ala: {entity: user, labels: [cloud, tamper]}
+---
+title: Full administrator rights granted in the cloud
+id: ala-cloud-admin-granted
+description: An identity received administrator, owner or unrestricted rights.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: [role.grant, role.create], ala.cloud_admin: true, event.outcome: success}
+  condition: sel
+falsepositives: [Onboarding of an administrator]
+level: high
+tags: [attack.privilege_escalation, attack.persistence, attack.t1098.003, attack.t1098.006]
+ala: {entity: user, labels: [cloud, privilege]}
+---
+title: Role or group membership granted in the cloud
+id: ala-cloud-role-granted
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: role.grant, event.outcome: success}
+  adm: {ala.cloud_admin: true}
+  condition: sel and not adm
+level: low
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098.003, attack.t1098.007]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud account created
+id: ala-cloud-user-created
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: user.create, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.persistence, attack.t1136.003]
+ala: {entity: user, labels: [cloud]}
+---
+title: Long-lived cloud credential created
+id: ala-cloud-key-created
+description: An access key, service account key, API token or application secret was created. It keeps working after a password change.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: key.create, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.persistence, attack.t1098.001]
+ala: {entity: user, labels: [cloud]}
+---
+title: Password or sign-in key of a cloud account reset
+id: ala-cloud-credential-reset
+description: Somebody set a new password or switched a sign-in key of an account back on. Attackers do this to take an account over or to give a machine account a way to sign in by hand.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: key.reuse_or_reset, event.outcome: success}
+  condition: sel
+falsepositives: [Help desk work]
+level: low
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098]
+ala: {entity: user, labels: [cloud]}
+---
+title: Several cloud accounts deleted by one identity
+id: ala-cloud-mass-account-removal
+correlation: {type: event_count, rules: [ala-cloud-user-deleted], group-by: [ala.user.canonical], timespan: 15m, condition: {gte: 5}}
+level: high
+tags: [attack.impact, attack.t1531]
+---
+title: Cloud account deleted or disabled
+id: ala-cloud-user-deleted
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: user.delete, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.impact, attack.t1531]
+ala: {entity: user, labels: [cloud], generate: true}
+---
+title: Multi-factor protection removed from a cloud account
+id: ala-cloud-mfa-disabled
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: mfa.disable, event.outcome: success}
+  condition: sel
+falsepositives: [Replacement of a lost phone by the help desk]
+level: high
+tags: [attack.defense_impairment, attack.persistence, attack.credential_access, attack.t1556.006]
+ala: {entity: user, labels: [cloud, tamper]}
+---
+title: Sign-in policy or conditional access weakened
+id: ala-cloud-access-policy-changed
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: access_policy.change, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.defense_impairment, attack.persistence, attack.credential_access, attack.t1556.009]
+ala: {entity: user, labels: [cloud]}
+---
+title: Identity federation changed
+id: ala-cloud-federation-changed
+description: A new or altered identity provider can sign in as any user. This is how forged SAML tokens are made to work.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: federation.change, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.privilege_escalation, attack.credential_access, attack.t1484.002, attack.t1556.007, attack.t1606.002]
+ala: {entity: user, labels: [cloud, privilege]}
+---
+title: Third-party application allowed to read company data
+id: ala-cloud-app-consent
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: app.consent, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.credential_access, attack.persistence, attack.t1528, attack.t1671]
+ala: {entity: user, labels: [cloud]}
+---
+title: Application-specific password created
+id: ala-cloud-app-password
+description: Application passwords bypass multi-factor sign-in, and people are tricked into creating and handing them over.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: app_password.create, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.credential_access, attack.t1697]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud firewall opened to the whole internet
+id: ala-cloud-firewall-open
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: firewall.change, ala.cloud_public: true, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.defense_impairment, attack.t1686.001]
+ala: {entity: user, labels: [cloud, exposure]}
+---
+title: Cloud network route, peering or VPN created
+id: ala-cloud-network-route
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: network.route, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.command_and_control, attack.persistence, attack.t1572, attack.t1133]
+ala: {entity: user, labels: [cloud]}
+---
+title: Copy of network traffic sent elsewhere (traffic mirroring)
+id: ala-cloud-traffic-mirror
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: traffic.mirror, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.exfiltration, attack.collection, attack.t1020.001, attack.t1040]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud DNS records changed
+id: ala-cloud-dns-changed
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: dns.change, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.resource_development, attack.t1584.002]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud storage opened to the public
+id: ala-cloud-storage-public
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: [storage.policy, file.share], ala.cloud_public: true, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.collection, attack.exfiltration, attack.t1530, attack.t1537]
+ala: {entity: user, labels: [cloud, exposure]}
+---
+title: Storage lifecycle changed so that data deletes itself
+id: ala-cloud-storage-lifecycle
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: storage.lifecycle, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.impact, attack.t1485.001]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud data replicated to another location
+id: ala-cloud-storage-replicated
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: storage.replicate, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.exfiltration, attack.t1537, attack.t1020]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud data store deleted
+id: ala-cloud-storage-deleted
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: storage.delete, event.outcome: success}
+  condition: sel
+level: informational
+tags: [attack.impact, attack.t1485]
+ala: {entity: user, labels: [cloud]}
+---
+title: Mass deletion of cloud data
+id: ala-cloud-mass-deletion
+correlation: {type: event_count, rules: [ala-cloud-storage-deleted], group-by: [ala.user.canonical], timespan: 10m, condition: {gte: 15}}
+level: critical
+tags: [attack.impact, attack.t1485]
+---
+title: Cloud backup or restore point deleted
+id: ala-cloud-backup-deleted
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: backup.delete, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.impact, attack.t1490]
+ala: {entity: user, labels: [cloud, tamper]}
+---
+title: Encryption key disabled or scheduled for deletion
+id: ala-cloud-key-destroyed
+description: Without the key, the data it protects is lost. Used for extortion.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: encryption_key.delete, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.impact, attack.t1485, attack.t1486]
+ala: {entity: user, labels: [cloud, tamper]}
+---
+title: Secret read from a cloud secret store
+id: ala-cloud-secret-read
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: secret.read}
+  condition: sel
+level: informational
+tags: [attack.credential_access, attack.t1555.006]
+ala: {entity: user, labels: [cloud]}
+---
+title: Many secrets read from a cloud secret store
+id: ala-cloud-secret-harvest
+correlation: {type: event_count, rules: [ala-cloud-secret-read], group-by: [ala.user.canonical], timespan: 10m, condition: {gte: 25}}
+level: high
+tags: [attack.credential_access, attack.t1555.006]
+---
+title: Virtual machine disk copied (snapshot or image)
+id: ala-cloud-snapshot
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: snapshot.create, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.defense_impairment, attack.collection, attack.t1578.001]
+ala: {entity: user, labels: [cloud]}
+---
+title: Snapshot or image shared outside the account
+id: ala-cloud-snapshot-shared
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: snapshot.share, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.exfiltration, attack.t1537]
+ala: {entity: user, labels: [cloud]}
+---
+title: Virtual machine created in the cloud
+id: ala-cloud-vm-created
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: vm.create, event.outcome: success}
+  condition: sel
+level: informational
+tags: [attack.defense_impairment, attack.t1578.002]
+ala: {entity: user, labels: [cloud]}
+---
+title: Many virtual machines created at once
+id: ala-cloud-mass-compute
+description: Typical for a stolen account that is used to mine cryptocurrency.
+correlation: {type: event_count, rules: [ala-cloud-vm-created], group-by: [ala.user.canonical], timespan: 15m, condition: {gte: 10}}
+level: high
+tags: [attack.impact, attack.t1496.001, attack.t1578.002]
+---
+title: Graphics or high-performance machine type requested
+id: ala-cloud-gpu-instance
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: vm.create, event.outcome: success}
+  types:
+    ala.native|contains: [p3., p4d, p4de, p5., g4dn, g5., g6., trn1, Standard_NC, Standard_ND, Standard_NV, nvidia-tesla, nvidia-a100, nvidia-h100, a2-highgpu, a3-highgpu, VM.GPU, BM.GPU, ecs.gn, gx2-, gx3-]
+  condition: sel and types
+falsepositives: [Machine learning teams]
+level: medium
+tags: [attack.impact, attack.t1496.001]
+ala: {entity: user, labels: [cloud]}
+---
+title: Virtual machine settings changed (role, metadata service or attached disk)
+id: ala-cloud-vm-modified
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: vm.modify, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.defense_impairment, attack.t1578.005]
+ala: {entity: user, labels: [cloud]}
+---
+title: Virtual machine rolled back to an earlier state
+id: ala-cloud-vm-reverted
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: vm.revert, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.defense_impairment, attack.t1578.004]
+ala: {entity: user, labels: [cloud]}
+---
+title: Virtual machine or service stopped or deleted
+id: ala-cloud-vm-deleted
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: vm.delete, event.outcome: success}
+  condition: sel
+level: informational
+tags: [attack.defense_impairment, attack.impact, attack.t1578.003, attack.t1489]
+ala: {entity: user, labels: [cloud]}
+---
+title: Many virtual machines stopped or deleted
+id: ala-cloud-mass-vm-removal
+correlation: {type: event_count, rules: [ala-cloud-vm-deleted], group-by: [ala.user.canonical], timespan: 10m, condition: {gte: 8}}
+level: high
+tags: [attack.impact, attack.t1489, attack.t1485]
+---
+title: Commands run on a virtual machine through the cloud API
+id: ala-cloud-vm-command
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: vm.command, event.outcome: success}
+  condition: sel
+falsepositives: [Patch management]
+level: medium
+tags: [attack.execution, attack.t1651]
+ala: {entity: user, labels: [cloud]}
+---
+title: Console or shell session to a virtual machine through the cloud API
+id: ala-cloud-vm-console
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: vm.console, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.lateral_movement, attack.t1021.008, attack.t1021.007]
+ala: {entity: user, labels: [cloud]}
+---
+title: Serverless function or automation flow created or changed
+id: ala-cloud-function
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: function.create, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.execution, attack.t1648]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud function reachable without sign-in
+id: ala-cloud-function-public
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: [function.create, function.trigger], ala.cloud_public: true, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.persistence, attack.execution, attack.t1648, attack.t1546]
+ala: {entity: user, labels: [cloud, exposure]}
+---
+title: Automatic trigger created in the cloud
+id: ala-cloud-function-trigger
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: function.trigger, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.persistence, attack.privilege_escalation, attack.t1546]
+ala: {entity: user, labels: [cloud]}
+---
+title: Container started through the cloud or cluster API
+id: ala-cloud-container-deployed
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: container.deploy, event.outcome: success}
+  sys: {user.name|startswith: ['system:', 'eks:', 'aks']}
+  condition: sel and not sys
+level: low
+tags: [attack.execution, attack.t1610]
+ala: {entity: user, labels: [cloud]}
+---
+title: Container with access to the host started
+id: ala-cloud-container-privileged
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: container.deploy, event.outcome: success}
+  sys: {user.name|startswith: ['system:node', 'system:serviceaccount:kube-system']}
+  bad:
+    ala.native|contains: ['"privileged":true', '"hostPID":true', '"hostNetwork":true', '"hostIPC":true', '"path":"/"', '"path":"/var/run/docker.sock"', '"path":"/etc"', '"path":"/root"', SYS_ADMIN, SYS_PTRACE]
+  condition: sel and bad and not sys
+level: high
+tags: [attack.execution, attack.privilege_escalation, attack.t1610, attack.t1611]
+ala: {entity: user, labels: [cloud, privilege]}
+---
+title: Command run inside a container through the API
+id: ala-cloud-container-exec
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: container.exec, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.execution, attack.t1609, attack.t1059.013]
+ala: {entity: user, labels: [cloud]}
+---
+title: Scheduled container job created
+id: ala-cloud-container-cron
+logsource: {category: cloud_audit}
+detection:
+  sel: {event.action|endswith: [':cronjobs', 'cronjobs.create'], ala.cloud_action: container.deploy, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.execution, attack.persistence, attack.privilege_escalation, attack.t1053.007]
+ala: {entity: user, labels: [cloud]}
+---
+title: Container set to restart by itself on every node
+id: ala-cloud-container-daemonset
+logsource: {category: cloud_audit}
+detection:
+  sel: {event.action|endswith: [':daemonsets', 'daemonsets.create'], ala.cloud_action: container.deploy, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.persistence, attack.privilege_escalation, attack.t1543.005]
+ala: {entity: user, labels: [cloud]}
+---
+title: Administrator access to a managed cluster obtained
+id: ala-cloud-cluster-access
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: cluster.access, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098.006]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud organisation or account structure changed
+id: ala-cloud-org-changed
+description: Accounts moved out of the organisation, or its guard rails removed, no longer obey central security rules.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: org.change, event.outcome: success}
+  condition: sel
+level: high
+tags: [attack.defense_impairment, attack.t1666]
+ala: {entity: user, labels: [cloud, tamper]}
+---
+title: Unused cloud region switched on
+id: ala-cloud-region-enabled
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: region.enable, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.stealth, attack.t1535]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud usage limit raised
+id: ala-cloud-quota-raised
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: quota.increase, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.impact, attack.defense_impairment, attack.t1496, attack.t1578.005]
+ala: {entity: user, labels: [cloud]}
+---
+title: Security contact of the cloud account changed
+id: ala-cloud-contact-changed
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: contact.change, event.outcome: success}
+  condition: sel
+level: medium
+tags: [attack.persistence, attack.t1098]
+ala: {entity: user, labels: [cloud]}
+---
+title: Paid AI model used or unlocked
+id: ala-cloud-ai-used
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: ai.invoke}
+  condition: sel
+level: informational
+tags: [attack.impact, attack.t1496.004]
+ala: {entity: user, labels: [cloud]}
+---
+title: Burst of AI model calls by one identity
+id: ala-cloud-ai-abuse
+description: Stolen cloud keys are used to run costly AI models for others.
+correlation: {type: event_count, rules: [ala-cloud-ai-used], group-by: [ala.user.canonical], timespan: 10m, condition: {gte: 300}}
+level: high
+tags: [attack.impact, attack.t1496.004]
+---
+title: Mass mail or text message service prepared or used
+id: ala-cloud-message-abuse
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: message.send}
+  condition: sel
+level: medium
+tags: [attack.impact, attack.t1496.003, attack.t1496.004]
+ala: {entity: user, labels: [cloud]}
+---
+title: Build pipeline or runner changed
+id: ala-cloud-pipeline-changed
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: pipeline.change, event.outcome: success}
+  condition: sel
+level: low
+tags: [attack.execution, attack.t1677]
+ala: {entity: user, labels: [cloud]}
+---
+title: Own build machine registered or branch protection removed
+id: ala-cloud-pipeline-hijack
+logsource: {category: cloud_audit}
+detection:
+  sel:
+    event.action: [org.register_self_hosted_runner, repo.register_self_hosted_runner, protected_branch.destroy, protected_branch.policy_override, environment.remove_protection_rule]
+  condition: sel
+level: high
+tags: [attack.execution, attack.t1677]
+ala: {entity: user, labels: [cloud, tamper]}
+---
+title: Directory of cloud users and groups listed
+id: ala-cloud-directory-read
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: directory.read}
+  condition: sel
+level: informational
+tags: [attack.discovery, attack.t1087.004, attack.t1069.003]
+ala: {entity: user, labels: [cloud]}
+---
+title: Cloud resources listed
+id: ala-cloud-resource-read
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: [resource.read, storage.list]}
+  condition: sel
+level: informational
+tags: [attack.discovery, attack.t1580, attack.t1526, attack.t1619]
+ala: {entity: user, labels: [cloud]}
+---
+title: One identity explores the cloud environment
+id: ala-cloud-enumeration
+description: Many different read calls in a short time, as made by tools that map a stolen account.
+correlation: {type: value_count, rules: [ala-cloud-directory-read, ala-cloud-resource-read], group-by: [ala.user.canonical], timespan: 10m, condition: {gte: 15, field: event.action}}
+level: high
+tags: [attack.discovery, attack.t1580, attack.t1526, attack.t1087.004, attack.t1069.003, attack.t1619, attack.t1614, attack.t1680]
+---
+title: Storage listed with a denied or anonymous request
+id: ala-cloud-storage-probe
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: storage.list, event.outcome: failure}
+  condition: sel
+level: low
+tags: [attack.discovery, attack.t1619]
+ala: {entity: ip, labels: [cloud]}
+---
+title: Cloud audit log searched
+id: ala-cloud-log-read
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: log.read}
+  condition: sel
+level: informational
+tags: [attack.discovery, attack.t1654]
+ala: {entity: user, labels: [cloud]}
+---
+title: Access denied in the cloud
+id: ala-cloud-denied
+logsource: {category: cloud_audit}
+detection:
+  sel: {event.outcome: failure}
+  codes: {error.code|contains: [AccessDenied, UnauthorizedOperation, Forbidden, NoPermission, AuthorizationFailed, NotAuthorized, '403', '7', NotAuthorizedOrNotFound]}
+  auth: {event.category: authentication}
+  condition: sel and codes and not auth
+level: informational
+tags: [attack.discovery, attack.t1580]
+ala: {entity: user, labels: [cloud]}
+---
+title: Many different cloud calls denied for one identity
+id: ala-cloud-denied-burst
+description: A stolen or low-privileged identity is trying out what it may do.
+correlation: {type: value_count, rules: [ala-cloud-denied], group-by: [ala.user.canonical], timespan: 10m, condition: {gte: 10, field: event.action}}
+level: high
+tags: [attack.discovery, attack.t1580, attack.t1069.003]
+---
+title: Cloud sign-in failure
+id: ala-cloud-login-failed
+logsource: {category: cloud_audit}
+detection:
+  sel: {event.category: authentication, event.outcome: failure}
+  condition: sel
+level: informational
+tags: [attack.credential_access, attack.t1110]
+ala: {entity: ip, family: auth_src, labels: [cloud], generate: false}
+---
+title: Password spray against cloud accounts from one address
+id: ala-cloud-spray
+correlation: {type: value_count, rules: [ala-cloud-login-failed], group-by: [source.ip], timespan: 15m, condition: {gte: 10, field: user.name}}
+level: high
+tags: [attack.credential_access, attack.t1110.003, attack.t1110.004]
+---
+title: Sign-in to a cloud management console
+id: ala-cloud-console-login
+logsource: {category: cloud_audit}
+detection:
+  sel: {event.action: [ConsoleLogin, ConsoleSignin, InteractiveLogin], event.outcome: success}
+  condition: sel
+level: informational
+tags: [attack.discovery, attack.initial_access, attack.t1538, attack.t1078.004]
+ala: {entity: user, labels: [cloud]}
+---
+title: Change that matters for security in any cloud
+id: ala-cloud-sensitive
+description: Building block for the rules across clouds; it does not alert by itself.
+logsource: {category: cloud_audit}
+detection:
+  sel:
+    ala.cloud_action: [user.create, key.create, key.reuse_or_reset, role.grant, mfa.disable, access_policy.change, federation.change, app.consent, logging.disable, detection.disable, snapshot.share, backup.delete, encryption_key.delete, vm.command, vm.console, org.change, storage.policy, firewall.change]
+    event.outcome: success
+  condition: sel
+level: informational
+tags: [attack.t1078.004]
+ala: {entity: ip, labels: [cloud], generate: false}
+---
+title: One address makes sensitive changes at several cloud vendors
+id: ala-cloud-cross-vendor
+description: The same source address changed security-relevant settings at two or more cloud vendors within an hour.
+correlation: {type: value_count, rules: [ala-cloud-sensitive], group-by: [source.ip], timespan: 1h, condition: {gte: 2, field: cloud.provider}}
+level: high
+tags: [attack.initial_access, attack.persistence, attack.t1078.004]
+---
+title: Cloud account taken over (account or key created, then logging or protection removed)
+id: ala-cloud-takeover
+correlation: {type: temporal, rules: [ala-cloud-persist, ala-cloud-blind], group-by: [source.ip], timespan: 1h}
+level: critical
+tags: [attack.persistence, attack.defense_impairment, attack.t1136.003, attack.t1098.001, attack.t1685.002]
+---
+title: Way back into the cloud prepared
+id: ala-cloud-persist
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: [user.create, key.create, federation.change, mfa.register], event.outcome: success}
+  condition: sel
+level: informational
+tags: [attack.t1098.001]
+ala: {entity: ip, labels: [cloud], generate: false}
+---
+title: Cloud monitoring removed
+id: ala-cloud-blind
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: [logging.disable, detection.disable], event.outcome: success}
+  condition: sel
+level: informational
+tags: [attack.t1685.002]
+ala: {entity: ip, labels: [cloud], generate: false}
+---
+title: Storage object read anonymously
+id: ala-cloud-anonymous-read
+description: Data in a storage service was read without signing in.
+logsource: {category: cloud_audit}
+detection:
+  sel: {ala.cloud_action: storage.read, ala.anonymous: true, event.outcome: success}
+  condition: sel
+falsepositives: [Buckets that serve a public web site]
+level: low
+tags: [attack.collection, attack.t1530]
+ala: {entity: ip, labels: [cloud, exposure]}

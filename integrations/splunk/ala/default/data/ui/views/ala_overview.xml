@@ -1,0 +1,104 @@
+<form version="1.1" theme="dark">
+  <label>ALA overview</label>
+  <description>Explainable, ATT&amp;CK-mapped alerts written back by AI Log Analyzer. Open the ALA console for evidence, graph and explanations.</description>
+  <fieldset submitButton="false" autoRun="true">
+    <input type="time" token="t">
+      <label>Time</label>
+      <default>
+        <earliest>-24h@h</earliest>
+        <latest>now</latest>
+      </default>
+    </input>
+    <input type="dropdown" token="tenant">
+      <label>Tenant</label>
+      <choice value="*">All</choice>
+      <default>*</default>
+      <fieldForLabel>ala.tenant</fieldForLabel>
+      <fieldForValue>ala.tenant</fieldForValue>
+      <search>
+        <query>`ala_index` | stats count by ala.tenant</query>
+        <earliest>-7d@d</earliest>
+        <latest>now</latest>
+      </search>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <title>Incidents by severity</title>
+      <single>
+        <search>
+          <query>`ala_index` ala.type=incident ala.tenant="$tenant$" (ala.severity=high OR ala.severity=critical) | stats dc(ala.incident_id) AS incidents</query>
+          <earliest>$t.earliest$</earliest>
+          <latest>$t.latest$</latest>
+        </search>
+        <option name="underLabel">high + critical incidents</option>
+        <option name="colorMode">block</option>
+        <option name="rangeColors">["0x53a051","0xf8be34","0xdc4e41"]</option>
+        <option name="rangeValues">[0,3]</option>
+        <option name="useColors">1</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Severity mix</title>
+      <chart>
+        <search>
+          <query>`ala_index` ala.type=incident ala.tenant="$tenant$" | dedup ala.incident_id | stats count by ala.severity</query>
+          <earliest>$t.earliest$</earliest>
+          <latest>$t.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Alerts over time</title>
+      <chart>
+        <search>
+          <query>`ala_index` ala.tenant="$tenant$" | timechart count by ala.severity</query>
+          <earliest>$t.earliest$</earliest>
+          <latest>$t.latest$</latest>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Top ATT&amp;CK techniques</title>
+      <chart>
+        <search>
+          <query>`ala_index` ala.tenant="$tenant$" | stats dc(ala.incident_id) AS incidents by threat.technique.id{} | sort - incidents | head 15</query>
+          <earliest>$t.earliest$</earliest>
+          <latest>$t.latest$</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.legend.placement">none</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Most affected hosts</title>
+      <table>
+        <search>
+          <query>`ala_index` ala.tenant="$tenant$" | stats dc(ala.incident_id) AS incidents max(ala.score) AS max_score by related.hosts{} | rename related.hosts{} AS host | sort - max_score | head 15</query>
+          <earliest>$t.earliest$</earliest>
+          <latest>$t.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Latest incidents</title>
+      <table>
+        <search>
+          <query>`ala_index` ala.type=incident ala.tenant="$tenant$" | dedup ala.incident_id sortby -_time | eval stages=mvjoin('threat.tactic.name{}', " → ") | table _time ala.incident_id ala.severity ala.score rule.name stages related.hosts{} related.user{} | rename related.hosts{} AS hosts related.user{} AS users</query>
+          <earliest>$t.earliest$</earliest>
+          <latest>$t.latest$</latest>
+        </search>
+        <option name="count">20</option>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+  </row>
+</form>

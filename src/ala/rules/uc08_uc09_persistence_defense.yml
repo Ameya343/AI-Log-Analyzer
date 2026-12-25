@@ -1,0 +1,271 @@
+# UC-08 persistence / UC-09 defence impairment and log tampering (ATT&CK v19+ Defense Impairment, TA0112)
+title: Scheduled task created
+id: ala-uc08-scheduled-task
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4698
+  condition: selection
+tags: [attack.persistence, attack.execution, attack.t1053.005]
+level: medium
+ala: {family: host, entity: host}
+---
+title: Scheduled task created from the command line
+id: ala-uc08-schtasks-create
+status: stable
+logsource: {product: windows, category: process_creation}
+detection:
+  selection:
+    Image|endswith: '\schtasks.exe'
+    CommandLine|contains|windash: ' /create '
+  condition: selection
+tags: [attack.persistence, attack.execution, attack.t1053.005]
+level: medium
+ala: {family: process, entity: host}
+---
+title: Registry Run key modified
+id: ala-uc08-run-key
+status: stable
+logsource: {product: windows, category: registry_set}
+detection:
+  selection:
+    TargetObject|contains: ['\CurrentVersion\Run\', '\CurrentVersion\RunOnce\', '\CurrentVersion\Policies\Explorer\Run\', '\Winlogon\Userinit', '\Winlogon\Shell']
+  filter_installers:
+    Image|endswith: ['\msiexec.exe', '\TrustedInstaller.exe']
+  condition: selection and not filter_installers
+tags: [attack.persistence, attack.t1547.001]
+level: medium
+ala: {family: process, entity: host}
+---
+title: Crontab replaced or edited
+id: ala-uc08-crontab-change
+status: stable
+logsource: {product: linux, service: cron}
+detection:
+  selection:
+    event.action: [crontab-replace, crontab-begin-edit, crontab-delete]
+  condition: selection
+tags: [attack.persistence, attack.t1053.003]
+level: medium
+ala: {family: host, entity: host}
+---
+title: SSH authorized_keys modified from the command line
+id: ala-uc08-authorized-keys
+status: stable
+logsource: {product: linux, category: process_creation}
+detection:
+  selection:
+    CommandLine|contains: ['authorized_keys']
+  write:
+    CommandLine|contains: ['>>', 'tee ', 'echo ', 'cp ']
+  condition: selection and write
+tags: [attack.persistence, attack.t1098.004]
+level: medium
+ala: {family: process, entity: host}
+---
+title: AWS access key created
+id: ala-uc08-aws-access-key
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: CreateAccessKey
+  condition: selection
+tags: [attack.persistence, attack.t1098.001]
+level: low
+ala: {family: cloud, entity: user}
+---
+title: Entra ID service principal credentials added
+id: ala-uc08-entra-sp-credentials
+status: stable
+logsource: {product: azure, service: auditlogs}
+detection:
+  selection:
+    event.action|contains: [Add service principal credentials, Update application - Certificates and secrets management]
+  condition: selection
+tags: [attack.persistence, attack.t1098.001]
+level: high
+ala: {family: iam, entity: user}
+---
+title: GCP service account key created
+id: ala-uc08-gcp-sa-key
+status: stable
+logsource: {product: gcp, service: gcp.audit}
+detection:
+  selection:
+    event.action|endswith: CreateServiceAccountKey
+  condition: selection
+tags: [attack.persistence, attack.t1098.001]
+level: medium
+ala: {family: cloud, entity: user}
+---
+title: Windows event log cleared
+id: ala-uc09-eventlog-cleared
+status: stable
+logsource: {product: windows}
+detection:
+  security:
+    EventID: 1102
+  system:
+    EventID: 104
+    Provider_Name|contains: Eventlog
+  condition: 1 of them
+tags: [attack.defense_impairment, attack.t1685.005]
+level: high
+ala: {family: host, entity: host}
+---
+title: Event log cleared from the command line
+id: ala-uc09-wevtutil-clear
+status: stable
+logsource: {product: windows, category: process_creation}
+detection:
+  wevtutil:
+    Image|endswith: '\wevtutil.exe'
+    CommandLine|contains: [' cl ', ' clear-log ']
+  powershell:
+    CommandLine|contains: [Clear-EventLog, 'Remove-EventLog', 'Limit-EventLog']
+  condition: 1 of them
+tags: [attack.defense_impairment, attack.t1685.005]
+level: high
+ala: {family: process, entity: host}
+---
+title: Windows audit policy changed
+id: ala-uc09-audit-policy
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4719
+  condition: selection
+tags: [attack.defense_impairment, attack.t1685.001]
+level: medium
+ala: {family: host, entity: host}
+---
+title: Microsoft Defender protection disabled
+id: ala-uc09-defender-disabled
+status: stable
+logsource: {product: windows, service: windefend}
+detection:
+  selection:
+    EventID: [5001, 5010, 5012]
+  condition: selection
+tags: [attack.defense_impairment, attack.t1685]
+level: high
+ala: {family: host, entity: host}
+---
+title: Defender or firewall disabled from the command line
+id: ala-uc09-disable-security-cmdline
+status: stable
+logsource: {product: windows, category: process_creation}
+detection:
+  defender:
+    CommandLine|contains: [DisableRealtimeMonitoring, DisableBehaviorMonitoring, DisableIOAVProtection, 'Add-MpPreference -ExclusionPath']
+  firewall:
+    CommandLine|contains: ['advfirewall set allprofiles state off', 'firewall set opmode disable', 'Set-NetFirewallProfile -Enabled False']
+  condition: 1 of them
+tags: [attack.defense_impairment, attack.t1685, attack.t1686.003]
+level: high
+ala: {family: process, entity: host}
+---
+title: Windows firewall profile setting changed
+id: ala-uc09-firewall-setting
+status: stable
+logsource: {product: windows, service: firewall-as}
+detection:
+  selection:
+    EventID: [2003, 4950]
+  condition: selection
+tags: [attack.defense_impairment, attack.t1686.003]
+level: medium
+ala: {family: host, entity: host}
+---
+title: Linux audit system tampered with
+id: ala-uc09-linux-audit-tamper
+status: stable
+logsource: {product: linux, service: auditd}
+detection:
+  selection:
+    ala.audit_tamper: true
+  condition: selection
+tags: [attack.defense_impairment, attack.t1685.004]
+level: high
+ala: {family: host, entity: host}
+---
+title: Audit daemon stopped or rules cleared from the command line
+id: ala-uc09-auditctl
+status: stable
+logsource: {product: linux, category: process_creation}
+detection:
+  auditctl:
+    CommandLine|contains: ['auditctl -D', 'auditctl -e 0', 'auditctl -e0']
+  stop:
+    CommandLine|contains: ['systemctl stop auditd', 'service auditd stop', 'systemctl disable auditd']
+  condition: 1 of them
+tags: [attack.defense_impairment, attack.t1685.004]
+level: high
+ala: {family: process, entity: host}
+---
+title: Linux system logs cleared or history disabled
+id: ala-uc09-linux-log-wipe
+status: stable
+logsource: {product: linux, category: process_creation}
+detection:
+  wipe:
+    CommandLine|contains: ['rm -rf /var/log', 'shred /var/log', 'truncate -s 0 /var/log', '> /var/log/', 'rm /var/log/']
+  history:
+    CommandLine|contains: ['history -c', 'unset HISTFILE', 'HISTFILE=/dev/null', 'HISTSIZE=0']
+  condition: 1 of them
+tags: [attack.defense_impairment, attack.t1685.006, attack.t1690]
+level: medium
+ala: {family: process, entity: host}
+---
+title: AWS CloudTrail logging stopped or altered
+id: ala-uc09-aws-cloudtrail-tamper
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventSource: cloudtrail.amazonaws.com
+    eventName: [StopLogging, DeleteTrail, UpdateTrail, PutEventSelectors]
+  condition: selection
+tags: [attack.defense_impairment, attack.t1685.002]
+level: high
+ala: {family: cloud, entity: user}
+---
+title: AWS security tooling disabled
+id: ala-uc09-aws-security-tooling
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventName: [DeleteDetector, DisassociateFromMasterAccount, DeleteFlowLogs, DisableSecurityHub, StopConfigurationRecorder, DeleteConfigurationRecorder]
+  condition: selection
+tags: [attack.defense_impairment, attack.t1685, attack.t1685.002]
+level: high
+ala: {family: cloud, entity: user}
+---
+title: Azure diagnostic settings deleted
+id: ala-uc09-azure-diagnostics-deleted
+status: stable
+logsource: {product: azure, service: activitylogs}
+detection:
+  selection:
+    operationName|contains: MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/DELETE
+  condition: selection
+tags: [attack.defense_impairment, attack.t1685.002]
+level: high
+ala: {family: cloud, entity: user}
+---
+title: GCP logging sink deleted or modified
+id: ala-uc09-gcp-sink
+status: stable
+logsource: {product: gcp, service: gcp.audit}
+detection:
+  selection:
+    event.action|endswith: [ConfigServiceV2.DeleteSink, ConfigServiceV2.UpdateSink]
+  condition: selection
+tags: [attack.defense_impairment, attack.t1685.002]
+level: high
+ala: {family: cloud, entity: user}

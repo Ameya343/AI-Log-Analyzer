@@ -1,0 +1,10 @@
+{
+  "keys": [
+    {
+      "kid": "b45d670568a53028",
+      "alg": "ed25519",
+      "pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAD4HBagOzj5GANVEn6l7k/KBVFUp1a8sBoNiWyyIQUIE=\n-----END PUBLIC KEY-----\n",
+      "note": "ALA vendor signing key. Public only. Private key is held by the vendor and never ships."
+    }
+  ]
+}

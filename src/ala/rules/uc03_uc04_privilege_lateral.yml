@@ -1,0 +1,238 @@
+# UC-03 unauthorised access and privilege escalation / UC-04 lateral movement
+title: Member added to a privileged Windows group
+id: ala-uc03-win-priv-group
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: [4728, 4732, 4756]
+  privileged:
+    TargetUserName|contains: [Admins, Administrators, Enterprise Admins, Schema Admins, Backup Operators,
+                              Account Operators, Server Operators, DnsAdmins, Remote Desktop Users]
+  condition: selection and privileged
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098]
+level: high
+ala: {family: iam, entity: user}
+---
+title: Windows user account created
+id: ala-uc03-win-user-created
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4720
+  condition: selection
+tags: [attack.persistence, attack.t1136.001]
+level: medium
+ala: {family: iam, entity: user}
+---
+title: Linux user added to a privileged group
+id: ala-uc03-linux-priv-group
+status: stable
+logsource: {product: linux, service: auth}
+detection:
+  selection:
+    event.action: added-member-to-group
+    group.name: [sudo, wheel, admin, root, adm, docker, lxd, shadow, disk]
+  condition: selection
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098]
+level: high
+ala: {family: iam, entity: user}
+---
+title: Linux local account created
+id: ala-uc03-linux-user-created
+status: stable
+logsource: {product: linux, service: auth}
+detection:
+  selection:
+    event.action: user-account-created
+  condition: selection
+tags: [attack.persistence, attack.t1136.001]
+level: medium
+ala: {family: iam, entity: user}
+---
+title: Sudo attempt by a user not in sudoers
+id: ala-uc03-sudo-denied
+status: stable
+logsource: {product: linux, service: sudo}
+detection:
+  selection:
+    event.action: [sudo-denied, sudo-auth-failed]
+  condition: selection
+tags: [attack.privilege_escalation, attack.t1548.003]
+level: medium
+ala: {family: auth_user, entity: user}
+---
+title: Sudo used to read credential stores
+id: ala-uc03-sudo-credential-read
+status: stable
+logsource: {product: linux, service: sudo}
+detection:
+  selection:
+    event.action: sudo-command
+    process.command_line|contains: [/etc/shadow, /etc/gshadow, /etc/sudoers, id_rsa, .aws/credentials, .kube/config]
+  condition: selection
+tags: [attack.privilege_escalation, attack.t1548.003, attack.credential_access, attack.t1003.008]
+level: high
+ala: {family: process, entity: host}
+---
+title: AWS administrator policy attached
+id: ala-uc03-aws-admin-policy
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: [AttachUserPolicy, AttachRolePolicy, AttachGroupPolicy]
+    requestParameters.policyArn|endswith: AdministratorAccess
+  condition: selection
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098.003]
+level: high
+ala: {family: cloud, entity: user}
+---
+title: AWS inline policy added to a user or role
+id: ala-uc03-aws-inline-policy
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: [PutUserPolicy, PutRolePolicy, PutGroupPolicy]
+  condition: selection
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098]
+level: medium
+ala: {family: cloud, entity: user}
+---
+title: Azure role assignment created
+id: ala-uc03-azure-role-assignment
+status: stable
+logsource: {product: azure, service: activitylogs}
+detection:
+  selection:
+    operationName|contains: MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE
+  condition: selection
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098.003]
+level: medium
+ala: {family: cloud, entity: user}
+---
+title: Entra ID member added to a directory role
+id: ala-uc03-entra-role-member
+status: stable
+logsource: {product: azure, service: auditlogs}
+detection:
+  selection:
+    event.action|contains: [Add member to role, Add eligible member to role]
+  condition: selection
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098.003]
+level: high
+ala: {family: iam, entity: user}
+---
+title: GCP IAM policy changed
+id: ala-uc03-gcp-setiampolicy
+status: stable
+logsource: {product: gcp, service: gcp.audit}
+detection:
+  selection:
+    event.action|endswith: SetIamPolicy
+  condition: selection
+tags: [attack.persistence, attack.privilege_escalation, attack.t1098.003]
+level: medium
+ala: {family: cloud, entity: user}
+---
+title: Pass-the-hash style logon
+id: ala-uc04-pass-the-hash
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4624
+    LogonType: 9
+    LogonProcessName|startswith: seclogo
+    AuthenticationPackageName: Negotiate
+  condition: selection
+tags: [attack.lateral_movement, attack.t1550.002]
+level: high
+ala: {family: auth_user, entity: user}
+---
+title: Suspicious service installed
+id: ala-uc04-suspicious-service
+status: stable
+description: Service whose image path runs a shell, PowerShell or a binary from an admin share; typical of PsExec-style remote execution.
+logsource: {product: windows, service: system}
+detection:
+  selection:
+    EventID: [7045, 4697]
+  suspicious:
+    ImagePath|contains: ['%COMSPEC%', 'cmd.exe /c', 'cmd /c', powershell, '\ADMIN$\', '\C$\', '\\127.0.0.1\', mshta, rundll32, regsvr32, '\Users\Public\', '\AppData\', '\Temp\']
+  condition: selection and suspicious
+tags: [attack.persistence, attack.t1543.003, attack.execution, attack.t1569.002]
+level: high
+ala: {family: host, entity: host}
+---
+title: Suspicious service installed (Security log)
+id: ala-uc04-suspicious-service-4697
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4697
+  suspicious:
+    ImagePath|contains: ['%COMSPEC%', 'cmd.exe /c', 'cmd /c', powershell, '\ADMIN$\', '\Users\Public\', '\AppData\', '\Temp\']
+  condition: selection and suspicious
+tags: [attack.persistence, attack.t1543.003, attack.execution, attack.t1569.002]
+level: high
+ala: {family: host, entity: host}
+---
+title: PsExec service installed
+id: ala-uc04-psexec-service
+status: stable
+logsource: {product: windows, service: system}
+detection:
+  selection:
+    EventID: 7045
+    ServiceName|startswith: [PSEXESVC, PAExec, RemCom, csexec]
+  condition: selection
+tags: [attack.execution, attack.t1569.002, attack.lateral_movement, attack.t1570]
+level: high
+ala: {family: host, entity: host}
+---
+title: Windows service installed
+id: ala-uc04-service-installed
+status: stable
+description: Context rule for any new service; raises incidents that already involve the host.
+logsource: {product: windows, service: system}
+detection:
+  selection:
+    EventID: 7045
+  condition: selection
+tags: [attack.persistence, attack.t1543.003]
+level: low
+ala: {family: host, entity: host}
+---
+title: Administrative share accessed over the network
+id: ala-uc04-admin-share
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 5140
+    ShareName|endswith: ['\ADMIN$', '\C$', '\IPC$']
+  filter_local:
+    IpAddress: ['127.0.0.1', '::1', '-']
+  condition: selection and not filter_local
+tags: [attack.lateral_movement, attack.t1021.002]
+level: low
+ala: {family: auth_user, entity: user}
+---
+title: WinRM remote shell spawned a command interpreter
+id: ala-uc04-winrm-shell
+status: stable
+logsource: {product: windows, category: process_creation}
+detection:
+  selection:
+    ParentImage|endswith: '\wsmprovhost.exe'
+    Image|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe']
+  condition: selection
+tags: [attack.lateral_movement, attack.t1021.006, attack.execution, attack.t1059.001]
+level: medium
+ala: {family: process, entity: host}

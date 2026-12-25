@@ -1,0 +1,295 @@
+# UC-01 failed login, brute force, password spray / UC-02 suspicious remote login
+title: Windows logon failure
+id: ala-win-failed-logon
+status: stable
+description: Base rule for Windows 4625 logon failures. Feeds the brute-force and spray correlations.
+author: ALA
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4625
+  condition: selection
+tags: [attack.credential_access, attack.t1110]
+level: low
+ala: {family: auth_src, entity: ip}
+---
+title: Windows brute force from one source address
+id: ala-uc01-win-bruteforce-source
+status: stable
+correlation:
+  type: event_count
+  rules: [ala-win-failed-logon]
+  group-by: [IpAddress]
+  timespan: 5m
+  condition: {gte: 10}
+tags: [attack.credential_access, attack.t1110.001]
+level: medium
+ala: {family: auth_src, entity: ip}
+---
+title: Windows password spray from one source address
+id: ala-uc01-win-spray
+status: stable
+correlation:
+  type: value_count
+  rules: [ala-win-failed-logon]
+  group-by: [IpAddress]
+  timespan: 10m
+  condition: {field: TargetUserName, gte: 8}
+tags: [attack.credential_access, attack.t1110.003]
+level: high
+ala: {family: auth_src, entity: ip}
+---
+title: Repeated logon failures for one Windows account
+id: ala-uc01-win-bruteforce-account
+status: stable
+correlation:
+  type: event_count
+  rules: [ala-win-failed-logon]
+  group-by: [TargetUserName]
+  timespan: 10m
+  condition: {gte: 15}
+tags: [attack.credential_access, attack.t1110.001]
+level: medium
+ala: {family: auth_user, entity: user}
+---
+title: Kerberos pre-authentication failure
+id: ala-win-kerberos-preauth-failed
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4771
+  condition: selection
+tags: [attack.credential_access, attack.t1110]
+level: low
+ala: {family: auth_src, entity: ip}
+---
+title: Kerberos password spray from one source address
+id: ala-uc01-kerberos-spray
+status: stable
+correlation:
+  type: value_count
+  rules: [ala-win-kerberos-preauth-failed]
+  group-by: [IpAddress]
+  timespan: 10m
+  condition: {field: TargetUserName, gte: 8}
+tags: [attack.credential_access, attack.t1110.003]
+level: high
+ala: {family: auth_src, entity: ip}
+---
+title: SSH authentication failure
+id: ala-linux-ssh-failed
+status: stable
+logsource: {product: linux, service: sshd}
+detection:
+  selection:
+    event.action: [ssh-login-failed, ssh-invalid-user, ssh-max-auth-exceeded, pam-auth-failed]
+  condition: selection
+tags: [attack.credential_access, attack.t1110]
+level: low
+ala: {family: auth_src, entity: ip}
+---
+title: SSH brute force from one source address
+id: ala-uc01-ssh-bruteforce
+status: stable
+correlation:
+  type: event_count
+  rules: [ala-linux-ssh-failed]
+  group-by: [source.ip]
+  timespan: 5m
+  condition: {gte: 10}
+tags: [attack.credential_access, attack.t1110.001]
+level: medium
+ala: {family: auth_src, entity: ip}
+---
+title: SSH password spray from one source address
+id: ala-uc01-ssh-spray
+status: stable
+correlation:
+  type: value_count
+  rules: [ala-linux-ssh-failed]
+  group-by: [source.ip]
+  timespan: 10m
+  condition: {field: user.name, gte: 6}
+tags: [attack.credential_access, attack.t1110.003]
+level: high
+ala: {family: auth_src, entity: ip}
+---
+title: Entra ID sign-in failure
+id: ala-azure-signin-failed
+status: stable
+logsource: {product: azure, service: signinlogs}
+detection:
+  selection:
+    event.outcome: failure
+  condition: selection
+tags: [attack.credential_access, attack.t1110]
+level: low
+ala: {family: auth_src, entity: ip}
+---
+title: Entra ID password spray from one source address
+id: ala-uc01-azure-spray
+status: stable
+correlation:
+  type: value_count
+  rules: [ala-azure-signin-failed]
+  group-by: [source.ip]
+  timespan: 15m
+  condition: {field: user.name, gte: 8}
+tags: [attack.credential_access, attack.t1110.003]
+level: high
+ala: {family: auth_src, entity: ip}
+---
+title: AWS console login failure
+id: ala-aws-console-failed
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventName: ConsoleLogin
+    responseElements.ConsoleLogin: Failure
+  condition: selection
+tags: [attack.credential_access, attack.t1110]
+level: low
+ala: {family: auth_src, entity: ip}
+---
+title: AWS console brute force from one source address
+id: ala-uc01-aws-console-bruteforce
+status: stable
+correlation:
+  type: event_count
+  rules: [ala-aws-console-failed]
+  group-by: [sourceIPAddress]
+  timespan: 10m
+  condition: {gte: 5}
+tags: [attack.credential_access, attack.t1110]
+level: medium
+ala: {family: auth_src, entity: ip}
+---
+title: RDP logon from a public IP address
+id: ala-uc02-rdp-public
+status: stable
+description: Remote interactive logon (type 10) whose source address is not private. RDP should not face the internet.
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4624
+    LogonType: 10
+  filter_private:
+    IpAddress|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 100.64.0.0/10, "::1/128", "fe80::/10", "fc00::/7"]
+  filter_empty:
+    IpAddress: ["-", ""]
+  condition: selection and not 1 of filter_*
+falsepositives: [Administrators connecting over the internet without a VPN]
+tags: [attack.initial_access, attack.t1133, attack.lateral_movement, attack.t1021.001]
+level: high
+ala: {family: auth_user, entity: user}
+---
+title: RDP logon between internal hosts
+id: ala-uc02-rdp-internal
+status: stable
+description: Context rule. Alone it is low; it raises incidents that already involve the same user or host.
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4624
+    LogonType: 10
+  condition: selection
+tags: [attack.lateral_movement, attack.t1021.001, attack.t1078]
+level: low
+ala: {family: auth_user, entity: user}
+---
+title: Logon with explicit credentials to another server
+id: ala-uc02-explicit-credentials
+status: stable
+logsource: {product: windows, service: security}
+detection:
+  selection:
+    EventID: 4648
+  filter_local:
+    TargetServerName: [localhost, "-", ""]
+  condition: selection and not filter_local
+tags: [attack.lateral_movement, attack.t1078]
+level: low
+ala: {family: auth_user, entity: user}
+---
+title: SSH login as root from a public IP address
+id: ala-uc02-ssh-root-public
+status: stable
+logsource: {product: linux, service: sshd}
+detection:
+  selection:
+    event.action: ssh-login
+    user.name: root
+  filter_private:
+    source.ip|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 100.64.0.0/10, "::1/128", "fc00::/7"]
+  condition: selection and not filter_private
+tags: [attack.initial_access, attack.t1078.003, attack.lateral_movement, attack.t1021.004]
+level: high
+ala: {family: auth_user, entity: user}
+---
+title: AWS root account console login
+id: ala-uc02-aws-root-login
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventName: ConsoleLogin
+    userIdentity.type: Root
+    responseElements.ConsoleLogin: Success
+  condition: selection
+tags: [attack.initial_access, attack.t1078.004]
+level: high
+ala: {family: cloud, entity: user}
+---
+title: AWS root console login without MFA
+id: ala-uc02-aws-root-no-mfa
+status: stable
+logsource: {product: aws, service: cloudtrail}
+detection:
+  selection:
+    eventName: ConsoleLogin
+    userIdentity.type: Root
+    additionalEventData.MFAUsed: "No"
+  condition: selection
+tags: [attack.initial_access, attack.t1078.004]
+level: critical
+ala: {family: cloud, entity: user}
+---
+title: Entra ID successful sign-in with high risk
+id: ala-uc02-azure-risky-signin
+status: stable
+logsource: {product: azure, service: signinlogs}
+detection:
+  selection:
+    event.outcome: success
+    riskLevelDuringSignIn: high
+  condition: selection
+tags: [attack.initial_access, attack.t1078.004]
+level: high
+ala: {family: auth_user, entity: user}
+---
+title: MFA push fatigue (repeated MFA denials or timeouts)
+id: ala-uc02-azure-mfa-denied
+status: stable
+logsource: {product: azure, service: signinlogs}
+detection:
+  selection:
+    status.errorCode: [500121, 50074, 50076]
+  condition: selection
+tags: [attack.credential_access, attack.t1621]
+level: low
+ala: {family: auth_user, entity: user}
+---
+title: MFA fatigue against one account
+id: ala-uc02-azure-mfa-fatigue
+status: stable
+correlation:
+  type: event_count
+  rules: [ala-uc02-azure-mfa-denied]
+  group-by: [user.name]
+  timespan: 30m
+  condition: {gte: 5}
+tags: [attack.credential_access, attack.t1621]
+level: high
+ala: {family: auth_user, entity: user}

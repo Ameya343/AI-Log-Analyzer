@@ -1,0 +1,7 @@
+apiVersion: v2
+name: ala
+description: AI Log Analyzer - explainable, ATT&CK-aware log, network and IDS analysis for Splunk, Wazuh and Elastic
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords: [siem, soc, mitre-attack, detection, sigma, anomaly-detection]

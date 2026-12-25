@@ -1,0 +1,870 @@
+# ATT&CK techniques on computers (mostly Windows) that neither the community pack nor the other ALA rules cover.
+title: Raw disk opened from the command line
+id: ala-atk-direct-volume
+description: Reading a disk below the file system gets around file permissions and monitoring.
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {CommandLine|contains: ['\\.\PhysicalDrive', '\\.\HarddiskVolume', '\\?\GLOBALROOT\Device\Harddisk', Invoke-NinjaCopy, RawCopy.exe, RawCopy64.exe]}
+  condition: sel
+falsepositives: [Imaging and backup tools]
+level: medium
+tags: [attack.stealth, attack.t1006]
+---
+title: Bluetooth used to send files
+id: ala-atk-bluetooth
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [fsquirt.exe, obexftp, obexctl, bluetooth-sendto, 'rfcomm connect', 'blueutil --connect']}
+  condition: sel
+level: low
+tags: [attack.exfiltration, attack.t1011, attack.t1011.001]
+---
+title: Autorun file written to a removable or mapped drive
+id: ala-atk-autorun-inf
+logsource: {category: file_event, product: windows}
+detection:
+  sel: {TargetFilename|re: '(?i)^[d-z]:\\autorun\.inf$'}
+  condition: sel
+level: high
+tags: [attack.lateral_movement, attack.initial_access, attack.t1091]
+---
+title: New external storage device connected
+id: ala-atk-usb-device
+logsource: {product: windows, service: security}
+detection:
+  sel: {EventID: 6416, ClassName: [DiskDrive, WPD, USB, CDROM]}
+  condition: sel
+level: informational
+tags: [attack.exfiltration, attack.collection, attack.t1052, attack.t1052.001, attack.t1025]
+---
+title: Files copied in bulk between a removable drive and the computer
+id: ala-atk-usb-copy
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {CommandLine|re: '(?i)(xcopy|robocopy)(\.exe)?"?\s+("?[d-z]:\\|"?c:\\[^ ]*"?\s+"?[e-z]:\\)'}
+  condition: sel
+level: low
+tags: [attack.exfiltration, attack.collection, attack.t1052.001, attack.t1025]
+---
+title: Remote access hardware (network KVM) plugged in
+id: ala-atk-kvm-hardware
+description: Names of small devices that give full remote control below the operating system, as used by fraudulent remote workers.
+logsource: {product: windows}
+detection:
+  sel: {DeviceDescription|contains: [PiKVM, TinyPilot, JetKVM, NanoKVM, GL.iNet, BliKVM, Openterface]}
+  condition: sel
+level: high
+tags: [attack.command_and_control, attack.t1219.003]
+---
+title: Executable packed with UPX
+id: ala-atk-upx
+logsource: {category: process_creation}
+detection:
+  sel: {Image|endswith: ['\upx.exe', /upx]}
+  condition: sel
+level: low
+tags: [attack.stealth, attack.t1027.002]
+---
+title: Web page or SVG image opened from a mail attachment or archive
+id: ala-atk-html-smuggling
+description: A local HTML or SVG file can assemble malware in the browser, past the mail and web filters.
+logsource: {category: process_creation, product: windows}
+detection:
+  browser: {Image|endswith: ['\chrome.exe', '\msedge.exe', '\firefox.exe', '\brave.exe', '\iexplore.exe']}
+  from: {CommandLine|contains: ['\Content.Outlook\', '\Temp\7z', '\Temp\Rar$', '\Temp\Temp1_', '\Olk\Attachments\']}
+  kind: {CommandLine|contains: [.html, .htm, .shtml, .xhtml, .svg]}
+  condition: browser and from and kind
+level: medium
+tags: [attack.stealth, attack.initial_access, attack.t1027.006, attack.t1027.017, attack.t1566.001]
+---
+title: Script looks up Windows functions at run time
+id: ala-atk-dynamic-api
+logsource: {category: ps_script, product: windows}
+detection:
+  find: {ScriptBlockText|contains: [GetProcAddress, GetDelegateForFunctionPointer]}
+  mod: {ScriptBlockText|contains: [GetModuleHandle, LoadLibrary, Microsoft.Win32.UnsafeNativeMethods]}
+  condition: find and mod
+level: high
+tags: [attack.stealth, attack.execution, attack.t1027.007, attack.t1106]
+---
+title: Shortcut file written by a script host
+id: ala-atk-lnk-written
+logsource: {category: file_event, product: windows}
+detection:
+  sel:
+    TargetFilename|endswith: .lnk
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\cmd.exe']
+  condition: sel
+level: medium
+tags: [attack.stealth, attack.persistence, attack.t1027.012, attack.t1547.009]
+---
+title: File decrypted or unpacked with a password from the command line
+id: ala-atk-decrypt-payload
+logsource: {category: process_creation}
+detection:
+  ssl: {CommandLine|contains|all: [openssl, ' enc', ' -d']}
+  gpg: {CommandLine|contains|all: [gpg, --batch, --passphrase]}
+  zip: {CommandLine|re: '(?i)\b(7za?|rar|unrar|unzip)(\.exe)?"?\s+(x|e|-P)\s.*\s?-?p\S{3,}'}
+  condition: 1 of them
+level: medium
+tags: [attack.stealth, attack.t1027.013, attack.t1027.015, attack.t1140]
+---
+title: Invisible characters in a script
+id: ala-atk-invisible-unicode
+logsource: {category: ps_script, product: windows}
+detection:
+  sel: {ScriptBlockText|contains: ["\u3164", "\uFFA0", "\u200B\u200B", "\u2063", "\u202E"]}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.t1027.018]
+---
+title: Scheduled job that sends data out
+id: ala-atk-scheduled-transfer
+logsource: {category: process_creation}
+detection:
+  job: {CommandLine|contains: ['schtasks /create', 'schtasks.exe /create', crontab, Register-ScheduledTask, 'systemd-run --on']}
+  send: {CommandLine|contains: [' -T ', --upload-file, 'ftp ', 'scp ', rclone, 'rsync ', 'bitsadmin /transfer', azcopy, 'aws s3 cp']}
+  condition: job and send
+level: medium
+tags: [attack.exfiltration, attack.t1029]
+---
+title: Data cut into pieces of a fixed size
+id: ala-atk-split-data
+logsource: {category: process_creation}
+detection:
+  cut: {CommandLine|re: '(?i)(\bsplit\s+(-b|--bytes)|7za?(\.exe)?"?\s+a\s.*\s-v\d+[bkmg]|rar(\.exe)?"?\s+a\s.*\s-v\d+)'}
+  limit: {CommandLine|contains|all: [rclone, --bwlimit]}
+  condition: cut or limit
+level: medium
+tags: [attack.exfiltration, attack.collection, attack.t1030, attack.t1560.001]
+---
+title: Library with a revoked or broken signature loaded
+id: ala-atk-bad-signature
+logsource: {category: image_load, product: windows}
+detection:
+  sel: {SignatureStatus: [Revoked, Invalid, Bad Digest, NotTrusted, Explicit Distrust]}
+  condition: sel
+level: medium
+tags: [attack.stealth, attack.t1036.001, attack.t1553.002]
+---
+title: Program with the extension of a document or picture started
+id: ala-atk-doc-extension-exec
+logsource: {category: process_creation}
+detection:
+  sel: {Image|endswith: [.jpg, .jpeg, .png, .gif, .pdf, .doc, .docx, .xls, .xlsx, .txt, .log, .csv, .mp3, .mp4, .html]}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.t1036.008]
+---
+title: Account created with a name that imitates a built-in one
+id: ala-atk-lookalike-account
+logsource: {product: windows, service: security}
+detection:
+  sel:
+    EventID: 4720
+    TargetUserName|re: '(?i)^(adm[i1]n[i1]strat[o0]r.+|adm[i1]n\d*|support_\w+|defaultaccount.+|guest.+|helpassistant\w*|krbtgt.+|wdag\w+|backupadmin\w*|sql_?svc\d*)$'
+  condition: sel
+level: medium
+tags: [attack.stealth, attack.persistence, attack.t1036.010, attack.t1136.001]
+---
+title: Logon script changed in the domain
+id: ala-atk-logon-script
+logsource: {product: windows, service: security}
+detection:
+  attr: {EventID: 5136, AttributeLDAPDisplayName: [scriptPath, gPCUserExtensionNames]}
+  share: {EventID: 5145, RelativeTargetName|contains: ['\scripts\', scripts.ini, psscripts.ini], AccessList|contains: ['%%4417', '%%4418']}
+  condition: attr or share
+falsepositives: [Change by a domain administrator]
+level: medium
+tags: [attack.persistence, attack.privilege_escalation, attack.t1037, attack.t1037.003]
+---
+title: Process injection functions used in a script
+id: ala-atk-script-injection
+logsource: {category: ps_script, product: windows}
+detection:
+  pe: {ScriptBlockText|contains|all: [VirtualAllocEx, WriteProcessMemory]}
+  apc: {ScriptBlockText|contains: [QueueUserAPC, NtQueueApcThread, RtlQueueApcWow64Thread]}
+  window: {ScriptBlockText|contains|all: [SetWindowLong, SendNotifyMessage]}
+  txf: {ScriptBlockText|contains|all: [CreateTransaction, NtCreateSection]}
+  list: {ScriptBlockText|contains|all: [LVM_SORTITEMS, WriteProcessMemory]}
+  condition: 1 of them
+level: high
+tags: [attack.stealth, attack.privilege_escalation, attack.t1055.002, attack.t1055.004, attack.t1055.011, attack.t1055.013, attack.t1055.015]
+---
+title: Program image replaced in memory after start
+id: ala-atk-process-tampering
+logsource: {category: process_tampering, product: windows}
+detection:
+  sel: {EventID: 25, Type|contains: Image is replaced}
+  browsers: {Image|endswith: ['\chrome.exe', '\msedge.exe', '\firefox.exe', '\setup.exe', '\opera.exe', '\brave.exe']}
+  condition: sel and not browsers
+level: high
+tags: [attack.stealth, attack.privilege_escalation, attack.t1055.012, attack.t1055.013]
+---
+title: Login page of a web portal changed on disk
+id: ala-atk-portal-capture
+logsource: {category: file_event}
+detection:
+  sel: {TargetFilename|contains: ['\FrontEnd\HttpProxy\owa\auth\', '\inetpub\wwwroot\adfs\', '\RDWeb\Pages\', /dana-na/auth/, /vpn/index.html, /netscaler/logon/, /remote/login, /wp-login.php, /webmail/program/]}
+  kind: {TargetFilename|endswith: [.aspx, .js, .php, .html, .cgi, .jsp]}
+  condition: sel and kind
+falsepositives: [Product update]
+level: high
+tags: [attack.collection, attack.credential_access, attack.t1056, attack.t1056.003]
+---
+title: Tool that hooks functions to read passwords
+id: ala-atk-api-hooking
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [ecapture, 3snake, 'bpftrace -e', 'uprobe:', frida-trace, 'frida -p', NetRipper, 'misc::memssp']}
+  secret: {CommandLine|contains: [SSL_read, SSL_write, pam_, readline, ecapture, 3snake, NetRipper, memssp, CredUI, lsass, sshd]}
+  condition: sel and secret
+level: high
+tags: [attack.collection, attack.credential_access, attack.t1056.004]
+---
+title: AutoHotkey or AutoIt script started
+id: ala-atk-autohotkey
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: ['\AutoHotkey.exe', '\AutoHotkey64.exe', '\AutoHotkey32.exe', '\AutoHotkeyU64.exe', '\AutoIt3.exe', '\AutoIt3_x64.exe', '\Aut2Exe.exe']}
+  org: {OriginalFileName|contains: [AutoHotkey, AutoIt]}
+  condition: img or org
+falsepositives: [Users who automate their desktop]
+level: medium
+tags: [attack.execution, attack.t1059.010]
+---
+title: Lua interpreter runs system commands
+id: ala-atk-lua
+logsource: {category: process_creation}
+detection:
+  img: {Image|endswith: ['\lua.exe', '\luajit.exe', '\lua5.1.exe', '\lua54.exe', /lua, /luajit, /lua5.3, /lua5.4]}
+  bad: {CommandLine|contains: [os.execute, io.popen, loadstring, ffi.C, '\Temp\', '\AppData\', '\Users\Public\', /tmp/, /dev/shm/, socket.]}
+  condition: img and bad
+level: medium
+tags: [attack.execution, attack.t1059.011]
+---
+title: History of remote connections erased
+id: ala-atk-rdp-history
+logsource: {category: process_creation, product: windows}
+detection:
+  reg: {CommandLine|contains|all: [delete, '\Terminal Server Client\']}
+  file: {CommandLine|contains|all: ['del ', Default.rdp]}
+  cache: {CommandLine|contains|all: ['del ', 'Terminal Server Client\Cache']}
+  condition: 1 of them
+level: high
+tags: [attack.stealth, attack.t1070.007]
+---
+title: Own foothold removed (task, service or start entry deleted)
+id: ala-atk-persistence-removed
+logsource: {category: process_creation}
+detection:
+  task: {CommandLine|contains|all: [schtasks, /delete, /f]}
+  run: {CommandLine|contains|all: [reg, ' delete ', '\CurrentVersion\Run']}
+  mac: {CommandLine|contains|all: ['rm ', /Library/Launch]}
+  unit: {CommandLine|contains|all: ['rm ', /etc/systemd/system/]}
+  condition: 1 of them
+falsepositives: [Uninstallers]
+level: low
+tags: [attack.stealth, attack.t1070.009]
+---
+title: Program moved out of the download or temporary folder
+id: ala-atk-relocated
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {CommandLine|re: '(?i)\b(move|copy|xcopy)\b.*\\(Temp|Downloads)\\[^ ]+\.(exe|dll|scr|js|vbs|ps1)"?\s+"?[^ ]*\\(ProgramData|Windows\\(System32|Tasks)|Users\\Public)\\'}
+  condition: sel
+level: medium
+tags: [attack.stealth, attack.t1070.010]
+---
+title: Program that is not a mail client speaks a mail protocol to the internet
+id: ala-atk-mail-protocol
+logsource: {category: network_connection, product: windows}
+detection:
+  port: {DestinationPort: [25, 465, 587, 993, 995, 143, 110], Initiated: 'true'}
+  mail: {Image|contains: [outlook, thunderbird, HxTsr, olk.exe, mailbird, EMClient, EdgeTransport, MSExchange, hMailServer, '\Windows Mail\']}
+  internal: {DestinationIp|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, '::1/128', 'fe80::/10', 'fc00::/7']}
+  condition: port and not mail and not internal
+level: medium
+tags: [attack.command_and_control, attack.exfiltration, attack.t1071.003, attack.t1048.003]
+---
+title: Program speaks a message-queue protocol to the internet
+id: ala-atk-pubsub-protocol
+logsource: {category: network_connection, product: windows}
+detection:
+  port: {DestinationPort: [1883, 8883, 5222, 5223, 5672, 5671, 61616, 4222], Initiated: 'true'}
+  internal: {DestinationIp|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, '::1/128', 'fe80::/10', 'fc00::/7']}
+  condition: port and not internal
+falsepositives: [Smart devices and chat programs]
+level: low
+tags: [attack.command_and_control, attack.t1071.005]
+---
+title: Script-driven FTP transfer
+id: ala-atk-ftp-script
+logsource: {category: process_creation}
+detection:
+  win: {CommandLine|re: '(?i)\bftp(\.exe)?"?\s+(-\w+\s+)*-s:'}
+  other: {CommandLine|contains: ['tftp -i ', 'lftp -u', 'lftp -e', 'ncftpput ', 'curl -T ']}
+  condition: win or other
+level: medium
+tags: [attack.command_and_control, attack.exfiltration, attack.t1071.002, attack.t1048.003]
+---
+title: Archive collected on another computer's administrative share
+id: ala-atk-remote-staging
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {CommandLine|re: '(?i)(copy|xcopy|robocopy|move|7z|rar)\b.*\\\\[\w.-]+\\(c|d|admin)\$\\.*\.(zip|7z|rar|cab|tar|gz)'}
+  condition: sel
+level: high
+tags: [attack.collection, attack.t1074.002, attack.t1021.002]
+---
+title: Script or shortcut placed on a file share
+id: ala-atk-tainted-share
+logsource: {product: windows, service: security}
+detection:
+  sel: {EventID: 5145, RelativeTargetName|endswith: [.lnk, .scr, .vbs, .hta, .url, .js, .library-ms, .scf], AccessList|contains: '%%4417'}
+  sysvol: {ShareName|endswith: ['\SYSVOL', '\NETLOGON']}
+  condition: sel and not sysvol
+level: medium
+tags: [attack.lateral_movement, attack.t1080]
+---
+title: ClickOnce application started through rundll32
+id: ala-atk-clickonce
+logsource: {category: process_creation, product: windows}
+detection:
+  dfshim: {CommandLine|contains|all: [dfshim.dll, ShOpenVerbApplication]}
+  child: {ParentImage|endswith: '\dfsvc.exe', Image|contains: '\Apps\2.0\'}
+  condition: dfshim or child
+level: medium
+tags: [attack.stealth, attack.execution, attack.t1127.002]
+---
+title: JamPlus build tool runs a command
+id: ala-atk-jamplus
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {Image|endswith: '\jam.exe'}
+  parent: {ParentImage|endswith: '\jam.exe', Image|endswith: ['\cmd.exe', '\powershell.exe', '\mshta.exe', '\rundll32.exe']}
+  condition: sel or parent
+level: medium
+tags: [attack.stealth, attack.execution, attack.t1127, attack.t1127.003]
+---
+title: Office start template replaced
+id: ala-atk-office-template
+logsource: {category: file_event, product: windows}
+detection:
+  sel: {TargetFilename|endswith: ['\Microsoft\Templates\Normal.dotm', '\Excel\XLSTART\PERSONAL.XLSB', '\Outlook\VbaProject.OTM']}
+  start: {TargetFilename|contains: ['\XLSTART\', '\Word\STARTUP\']}
+  office: {Image|endswith: ['\WINWORD.EXE', '\EXCEL.EXE', '\OUTLOOK.EXE', '\OfficeClickToRun.exe', '\msiexec.exe']}
+  condition: (sel or start) and not office
+level: high
+tags: [attack.persistence, attack.t1137, attack.t1137.001]
+---
+title: Outlook folder home page set
+id: ala-atk-outlook-homepage
+logsource: {category: registry_set, product: windows}
+detection:
+  sel: {TargetObject|contains|all: ['\Outlook\WebView\', '\URL']}
+  condition: sel
+level: high
+tags: [attack.persistence, attack.t1137.004]
+---
+title: Editor extension installed from a file
+id: ala-atk-ide-extension
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains|all: [--install-extension, .vsix]}
+  condition: sel
+level: medium
+tags: [attack.persistence, attack.t1176, attack.t1176.002]
+---
+title: Package installer starts a download or a shell
+id: ala-atk-malicious-library
+description: Malicious libraries run their code while they are being installed.
+logsource: {category: process_creation}
+detection:
+  parent: {ParentCommandLine|contains: [npm install, npm ci, npm-cli.js, pip install, pip3 install, setup.py install, setup.py bdist, gem install, yarn install, node-gyp]}
+  child: {CommandLine|contains: ['curl ', 'wget ', Invoke-WebRequest, DownloadString, ' -enc', bash -i, /dev/tcp/, base64 -d, 'nslookup ']}
+  condition: parent and child
+level: high
+tags: [attack.execution, attack.initial_access, attack.t1204.005, attack.t1195.001]
+---
+title: SyncAppvPublishingServer runs PowerShell
+id: ala-atk-syncappv
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {CommandLine|contains: [SyncAppvPublishingServer.vbs, SyncAppvPublishingServer.exe], CommandLine|re: ';'}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.t1216, attack.t1216.002]
+---
+title: InstallUtil runs code from a program file
+id: ala-atk-installutil
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\InstallUtil.exe'}
+  opt: {CommandLine|contains: ['/logfile=', /LogToConsole=false, ' /U ']}
+  condition: img and opt
+level: high
+tags: [attack.stealth, attack.t1218.004]
+---
+title: Verclsid starts a COM object
+id: ala-atk-verclsid
+logsource: {category: process_creation, product: windows}
+detection:
+  img: {Image|endswith: '\verclsid.exe'}
+  opt: {CommandLine|contains|all: [/S, /C]}
+  normal: {ParentImage|endswith: ['\explorer.exe', '\OUTLOOK.EXE', '\WINWORD.EXE', '\EXCEL.EXE']}
+  condition: img and opt and not normal
+level: high
+tags: [attack.stealth, attack.t1218.012]
+---
+title: Electron or Chromium program told to start another program
+id: ala-atk-electron
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [--gpu-launcher=, --utility-cmd-prefix=, --renderer-cmd-prefix=, --browser-subprocess-path=, --inspect-brk=]}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.t1218.015]
+---
+title: Tunnel to a development tool opened
+id: ala-atk-ide-tunnel
+logsource: {category: process_creation}
+detection:
+  code: {CommandLine|re: '(?i)\b(code|code-insiders|cursor|codium)(\.exe|\.cmd)?"?\s+(\S+\s+)?tunnel\b'}
+  dev: {CommandLine|contains: [devtunnel host, devtunnel.exe host, ngrok tcp, ngrok http, 'jupyter lab --ip=0.0.0.0']}
+  condition: code or dev
+level: medium
+tags: [attack.command_and_control, attack.t1219, attack.t1219.001]
+---
+title: Script stops unless it runs on the intended computer
+id: ala-atk-environment-key
+logsource: {category: ps_script, product: windows}
+detection:
+  check: {ScriptBlockText|contains: [PartOfDomain, '$env:USERDNSDOMAIN -', '$env:COMPUTERNAME -', Win32_ComputerSystem).Domain]}
+  stop: {ScriptBlockText|contains: ['{exit', '{ exit', '{return', '{ return']}
+  run: {ScriptBlockText|contains: [IEX, Invoke-Expression, DownloadString, FromBase64String, Reflection.Assembly]}
+  condition: check and stop and run
+level: medium
+tags: [attack.stealth, attack.t1480, attack.t1480.001]
+---
+title: Script checks for a person at the keyboard
+id: ala-atk-user-activity-check
+logsource: {category: ps_script, product: windows}
+detection:
+  sel: {ScriptBlockText|contains: [GetLastInputInfo, GetCursorPos, GetForegroundWindow, 'Cursor]::Position']}
+  run: {ScriptBlockText|contains: [IEX, Invoke-Expression, DownloadString, FromBase64String, VirtualAlloc]}
+  condition: sel and run
+level: high
+tags: [attack.stealth, attack.discovery, attack.t1497, attack.t1497.002]
+---
+title: Long pause before the next command
+id: ala-atk-delay
+logsource: {category: process_creation}
+detection:
+  ping: {CommandLine|re: '(?i)ping(\.exe)?"?\s+(-n\s+\d{2,}\s+(127\.0\.0\.1|localhost|1\.1\.1\.1)|(127\.0\.0\.1|localhost)\s+-n\s+\d{2,}).*(&|\|)'}
+  wait: {CommandLine|re: '(?i)(timeout(\.exe)?"?\s+(/t\s+)?\d{3,}|choice(\.exe)?"?\s+.*/t\s+\d{2,}|\bsleep\s+\d{3,}).*(&|;)'}
+  condition: ping or wait
+level: medium
+tags: [attack.stealth, attack.t1497.003, attack.t1678]
+---
+title: Tool for flooding a network started
+id: ala-atk-flood-tool
+logsource: {category: process_creation}
+detection:
+  tool: {CommandLine|contains: [slowloris, MHDDoS, goldeneye.py, torshammer, LOIC.exe, HOIC.exe, udpflood, synflood]}
+  hping: {CommandLine|contains: hping3}
+  flood: {CommandLine|contains: [--flood, --faster, -i u]}
+  condition: tool or (hping and flood)
+level: high
+tags: [attack.impact, attack.t1498.001, attack.t1499.002]
+---
+title: Program that sells the computer's bandwidth
+id: ala-atk-proxyware
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [honeygain, pawns-cli, IPRoyalPawns, traffmonetizer, earnapp, peer2profit, PacketStream, repocket, proxyrack, bitping]}
+  condition: sel
+level: high
+tags: [attack.impact, attack.t1496, attack.t1496.002]
+---
+title: Backup software looked up
+id: ala-atk-backup-discovery
+logsource: {category: process_creation}
+detection:
+  how: {CommandLine|contains: [tasklist, sc query, sc.exe query, Get-Service, reg query, wmic product, Get-Process, ps aux, systemctl list]}
+  what: {CommandLine|contains: [veeam, acronis, BackupExec, commvault, carbonite, rubrik, cohesity, arcserve, bacula, urbackup]}
+  condition: how and what
+level: medium
+tags: [attack.discovery, attack.t1518, attack.t1518.002]
+---
+title: Browser bookmarks or history read from the command line
+id: ala-atk-browser-info
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: ['\User Data\Default\Bookmarks', '\User Data\Default\History', /Default/Bookmarks, /Default/History, places.sqlite, Safari/Bookmarks.plist, Safari/History.db]}
+  condition: sel
+level: medium
+tags: [attack.discovery, attack.t1217]
+---
+title: Device firmware tool started
+id: ala-atk-firmware-tool
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: ['flashrom -w', 'flashrom -p', nvmupdate, --fwdownload, afuwin, chipsec_util, 'storcli /c0 download', nvflash]}
+  condition: sel
+level: medium
+tags: [attack.stealth, attack.persistence, attack.t1542, attack.t1542.002]
+---
+title: Python start file planted
+id: ala-atk-python-hook
+logsource: {category: file_event}
+detection:
+  sel: {TargetFilename|endswith: ['\sitecustomize.py', /sitecustomize.py, '\usercustomize.py', /usercustomize.py]}
+  pth: {TargetFilename|re: '(?i)[\\/]site-packages[\\/][^\\/]+\.pth$'}
+  pip: {Image|contains: [pip, conda, uv.exe, /uv, poetry]}
+  condition: sel or (pth and not pip)
+level: medium
+tags: [attack.persistence, attack.privilege_escalation, attack.t1546.018]
+---
+title: Print processor registered
+id: ala-atk-print-processor
+logsource: {category: registry_set, product: windows}
+detection:
+  sel: {TargetObject|contains|all: ['\Control\Print\Environments\', '\Print Processors\', '\Driver']}
+  ok: {Details: winprint.dll}
+  condition: sel and not ok
+level: high
+tags: [attack.persistence, attack.privilege_escalation, attack.t1547.012]
+---
+title: Check of driver signatures switched off
+id: ala-atk-signing-policy
+logsource: {category: process_creation}
+detection:
+  win: {CommandLine|contains: bcdedit, CommandLine|re: '(?i)(testsigning\s+on|nointegritychecks\s+on|loadoptions\s+DDISABLE)'}
+  mac: {CommandLine|contains: [csrutil disable, csrutil authenticated-root disable, spctl kext-consent disable]}
+  condition: win or mac
+level: high
+tags: [attack.defense_impairment, attack.t1553.006]
+---
+title: Computer set to start in safe mode
+id: ala-atk-safe-mode
+description: Security software does not run in safe mode; ransomware uses this.
+logsource: {category: process_creation, product: windows}
+detection:
+  bcd: {CommandLine|contains|all: [bcdedit, safeboot]}
+  cfg: {CommandLine|contains|all: [bootcfg, /safeboot]}
+  del: {CommandLine|contains: deletevalue}
+  condition: (bcd or cfg) and not del
+level: high
+tags: [attack.defense_impairment, attack.t1688]
+---
+title: Service allowed to run in safe mode
+id: ala-atk-safe-mode-service
+logsource: {category: registry_set, product: windows}
+detection:
+  sel: {TargetObject|contains: ['\Control\SafeBoot\Minimal\', '\Control\SafeBoot\Network\']}
+  condition: sel
+level: medium
+tags: [attack.defense_impairment, attack.t1688]
+---
+title: Security product stopped unexpectedly
+id: ala-atk-security-crash
+description: A crash of the protection can be the sign of an exploit against it.
+logsource: {product: windows, service: system}
+detection:
+  sel: {EventID: [7031, 7034, 7023]}
+  name: {param1|contains: [Defender, CrowdStrike, CSFalcon, Sentinel, Carbon Black, Cylance, Sophos, Trend Micro, Symantec, McAfee, Trellix, ESET, Kaspersky, Sysmon, Wazuh, Elastic, Osquery]}
+  condition: sel and name
+level: medium
+tags: [attack.defense_impairment, attack.t1687, attack.t1685]
+---
+title: Warnings of the security product hidden from the user
+id: ala-atk-security-ui-hidden
+logsource: {category: registry_set, product: windows}
+detection:
+  key: {TargetObject|contains: ['\Windows Defender Security Center\', '\Windows Defender\UX Configuration\']}
+  val: {TargetObject|endswith: ['\UILockdown', '\DisableNotifications', '\DisableEnhancedNotifications', '\HideSystray', '\Notification_Suppress']}
+  hidden: {Details|contains: '0x00000001'}
+  condition: key and val and hidden
+level: high
+tags: [attack.defense_impairment, attack.t1685.003]
+---
+title: Folder or program excluded from virus scanning
+id: ala-atk-av-exclusion
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {CommandLine|contains: [Add-MpPreference, Set-MpPreference], CommandLine|contains|all: [Exclusion]}
+  condition: sel
+falsepositives: [Set-up of server software]
+level: high
+tags: [attack.stealth, attack.defense_impairment, attack.t1564.012, attack.t1685]
+---
+title: Keystrokes typed by a script
+id: ala-atk-input-injection
+logsource: {category: ps_script, product: windows}
+detection:
+  sel: {ScriptBlockText|contains: ['SendKeys]::Send', WScript.Shell).SendKeys, keybd_event, SendInput(]}
+  condition: sel
+level: medium
+tags: [attack.execution, attack.t1674]
+---
+title: Domain controller login check patched (skeleton key)
+id: ala-atk-skeleton-key
+logsource: {product: windows}
+detection:
+  sel: {CommandLine|contains: ['misc::skeleton', Invoke-SkeletonKey]}
+  ps: {ScriptBlockText|contains: ['misc::skeleton', Invoke-SkeletonKey]}
+  condition: sel or ps
+level: critical
+tags: [attack.defense_impairment, attack.persistence, attack.credential_access, attack.t1556.001]
+---
+title: Reversible password storage switched on for an account
+id: ala-atk-reversible-encryption
+logsource: {product: windows, service: security}
+detection:
+  sel: {EventID: 4738, UserAccountControl|contains: '%%2091'}
+  condition: sel
+level: high
+tags: [attack.defense_impairment, attack.persistence, attack.credential_access, attack.t1556.005]
+---
+title: Network provider library registered
+id: ala-atk-network-provider
+description: A network provider sees every password typed at logon.
+logsource: {category: registry_set, product: windows}
+detection:
+  path: {TargetObject|contains: '\Services\', TargetObject|endswith: '\NetworkProvider\ProviderPath'}
+  ok: {Details|contains: [ntlanman.dll, drprov.dll, davclnt.dll, p9np.dll]}
+  condition: path and not ok
+level: high
+tags: [attack.defense_impairment, attack.persistence, attack.credential_access, attack.t1556.008]
+---
+title: ARP spoofing tool started
+id: ala-atk-arp-spoof
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: ['arpspoof ', 'ettercap ', bettercap, arp.spoof, arpoison]}
+  condition: sel
+level: high
+tags: [attack.credential_access, attack.collection, attack.t1557, attack.t1557.002]
+---
+title: Forged Kerberos ticket made
+id: ala-atk-forged-ticket
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: ['kerberos::golden', ticketer.py, Rubeus.exe golden, Rubeus.exe silver, Rubeus.exe diamond, ' golden /rc4', ' silver /service', '/krbtgt:']}
+  condition: sel
+level: critical
+tags: [attack.credential_access, attack.t1558.001, attack.t1558.002]
+---
+title: Kerberos ticket issued without pre-authentication
+id: ala-atk-asrep-roast
+description: Tickets of accounts that need no pre-authentication can be cracked offline.
+logsource: {product: windows, service: security}
+detection:
+  sel: {EventID: 4768, PreAuthType: 0, Status: '0x0'}
+  machine: {TargetUserName|endswith: $}
+  condition: sel and not machine
+level: high
+tags: [attack.credential_access, attack.t1558.004]
+---
+title: Archive made by a script library
+id: ala-atk-archive-library
+logsource: {category: process_creation}
+detection:
+  py: {CommandLine|contains: [import zipfile, shutil.make_archive, import tarfile, import gzip, pyminizip, ZipFile(]}
+  net: {CommandLine|contains: ['IO.Compression.ZipFile]::CreateFromDirectory', IO.Compression.GZipStream]}
+  condition: py or net
+level: medium
+tags: [attack.collection, attack.t1560.002]
+---
+title: Files scrambled by a home-made method in a script
+id: ala-atk-archive-custom
+logsource: {category: ps_script, product: windows}
+detection:
+  sel: {ScriptBlockText|contains|all: [-bxor, ReadAllBytes, WriteAllBytes]}
+  condition: sel
+level: high
+tags: [attack.collection, attack.stealth, attack.t1560.003, attack.t1027.013]
+---
+title: Disk or partition wiped from the command line
+id: ala-atk-disk-wipe
+logsource: {category: process_creation}
+detection:
+  dd: {CommandLine|re: '\bdd\b.*if=/dev/(zero|u?random).*of=/dev/(sd|nvme|hd|vd|xvd|disk|mapper)'}
+  shred: {CommandLine|re: '\b(shred|wipefs|blkdiscard)\b.*/dev/(sd|nvme|hd|vd|xvd)'}
+  win: {CommandLine|re: '(?i)(\bformat(\.com)?\s+[a-z]:\s.*/y|diskpart.*clean all|Clear-Disk.*-RemoveData)'}
+  condition: 1 of them
+level: critical
+tags: [attack.impact, attack.t1561, attack.t1561.001, attack.t1561.002]
+---
+title: Encrypted container mounted
+id: ala-atk-hidden-filesystem
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [cryptsetup luksOpen, cryptsetup open, 'losetup ', VeraCrypt.exe /v, veracrypt --mount, hdiutil attach -nobrowse]}
+  condition: sel
+level: low
+tags: [attack.stealth, attack.t1564.005]
+---
+title: Tool that hides macro code used
+id: ala-atk-vba-stomping
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [EvilClippy, vbastomp, vba_stomp]}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.t1564.007]
+---
+title: Data posted to a text-sharing site
+id: ala-atk-paste-site
+logsource: {category: process_creation}
+detection:
+  site: {CommandLine|contains: [pastebin.com/api, paste.ee/api, hastebin.com/documents, dpaste.com/api, termbin.com, ix.io, transfer.sh, 0x0.st, rentry.co/api]}
+  send: {CommandLine|contains: [' -d ', --data, ' -F ', -Method Post, ' nc ', '|nc ', UploadString, --upload-file, ' -T ', POST]}
+  condition: site and send
+level: high
+tags: [attack.exfiltration, attack.t1567, attack.t1567.003]
+---
+title: Data posted to a webhook
+id: ala-atk-webhook
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [discord.com/api/webhooks/, discordapp.com/api/webhooks/, hooks.slack.com/, webhook.site/, api.telegram.org/bot, webhook.office.com/, pipedream.net, requestbin]}
+  condition: sel
+falsepositives: [Notifications of administrators' scripts]
+level: high
+tags: [attack.exfiltration, attack.t1567.004]
+---
+title: Network traffic encrypted by hand with OpenSSL or Ncat
+id: ala-atk-encrypted-channel
+logsource: {category: process_creation}
+detection:
+  client: {CommandLine|contains: openssl s_client, CommandLine|re: '(?i)(/bin/(ba)?sh|mkfifo|cmd(\.exe)?|\||<)'}
+  ncat: {CommandLine|re: '(?i)\b(ncat|socat)\b.*(--ssl|openssl(-connect)?:)'}
+  sym: {CommandLine|contains|all: [openssl, ' enc', ' | '], CommandLine|contains: ['nc ', 'curl ', /dev/tcp/]}
+  condition: 1 of them
+level: high
+tags: [attack.command_and_control, attack.exfiltration, attack.t1573.001, attack.t1573.002, attack.t1048.002]
+---
+title: Encoded data sent out in one command
+id: ala-atk-encoded-send
+logsource: {category: process_creation}
+detection:
+  enc: {CommandLine|contains: ['base64 ', 'base64|', xxd -p, certutil -encode, ToBase64String]}
+  send: {CommandLine|contains: ['curl ', 'wget ', '| nc ', '|nc ', /dev/tcp/, nslookup, 'dig ', Invoke-WebRequest, UploadString]}
+  dec: {CommandLine|contains: [base64 -d, base64 --decode, base64 -D]}
+  condition: enc and send and not dec
+level: high
+tags: [attack.command_and_control, attack.exfiltration, attack.t1132, attack.t1132.001, attack.t1041]
+---
+title: Data hidden in a picture or sound file
+id: ala-atk-steganography
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [steghide, outguess, Invoke-PSImage, zsteg, stegseek, openstego, 'snow.exe -C']}
+  condition: sel
+level: high
+tags: [attack.command_and_control, attack.stealth, attack.t1001, attack.t1001.002, attack.t1027.003]
+---
+title: Program started from an unquoted service path
+id: ala-atk-unquoted-path
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {Image: ['C:\Program.exe', 'C:\Program Files\Common.exe', 'C:\Program Files (x86)\Common.exe', 'D:\Program.exe', 'C:\Program Files\Microsoft.exe']}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.execution, attack.t1574, attack.t1574.009]
+---
+title: Weak rights on services searched or changed
+id: ala-atk-service-permissions
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {CommandLine|contains: [accesschk, Get-ModifiableServiceFile, Invoke-ServiceAbuse, Install-ServiceBinary, Get-UnquotedService, sc sdset, sc.exe sdset]}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.execution, attack.t1574.010, attack.t1574.011]
+---
+title: Library of an attacker loaded through AppDomainManager
+id: ala-atk-appdomainmanager
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {CommandLine|contains: [APPDOMAIN_MANAGER_ASM, APPDOMAIN_MANAGER_TYPE, appDomainManagerAssembly]}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.execution, attack.t1574.014]
+---
+title: AppDomainManager set in the registry
+id: ala-atk-appdomainmanager-reg
+logsource: {category: registry_set, product: windows}
+detection:
+  sel: {TargetObject|endswith: ['\Environment\APPDOMAIN_MANAGER_ASM', '\Environment\APPDOMAIN_MANAGER_TYPE']}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.execution, attack.t1574.014]
+---
+title: Remote help program started
+id: ala-atk-quick-assist
+description: Callers who claim to be the help desk ask people to open these programs.
+logsource: {category: process_creation, product: windows}
+detection:
+  sel: {Image|endswith: ['\QuickAssist.exe', '\msra.exe']}
+  condition: sel
+falsepositives: [Real support sessions]
+level: low
+tags: [attack.initial_access, attack.command_and_control, attack.t1566.004, attack.t1219.002]
+---
+title: Wi-Fi network joined from the command line
+id: ala-atk-wifi-join
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [netsh wlan connect, netsh wlan add profile, nmcli dev wifi connect, nmcli device wifi connect, networksetup -setairportnetwork]}
+  condition: sel
+level: low
+tags: [attack.initial_access, attack.t1669]
+---
+title: Command that explores the system
+id: ala-atk-discovery-command
+description: Building block. Single commands are normal, many different ones in a row are not.
+logsource: {category: process_creation}
+detection:
+  sys: {CommandLine|contains: [systeminfo, whoami, ipconfig, ifconfig, net user, net group, net localgroup, net view, net share, nltest, quser, query user, tasklist, netstat, arp -a, route print, uname -a, cat /etc/passwd, ps aux, dsquery, adfind]}
+  netcheck: {CommandLine|contains: [ping 8.8.8.8, ping -n 1 8.8.8.8, ping -c 1 8.8.8.8, ping 1.1.1.1, ifconfig.me, ipinfo.io, api.ipify.org, Test-NetConnection, 'tracert ', 'traceroute ']}
+  wifi: {CommandLine|contains: [netsh wlan show, nmcli dev wifi list, 'iwlist ', airport -s]}
+  device: {CommandLine|contains: [Get-PnpDevice, Win32_PnPEntity, lsusb, SPUSBDataType]}
+  driver: {CommandLine|contains: [driverquery, lsmod, Get-WindowsDriver, kextstat, fltmc]}
+  disk: {CommandLine|contains: [wmic logicaldisk, fsutil fsinfo drives, Get-PSDrive, Get-Volume, lsblk, df -h, diskutil list, esxcli storage]}
+  logs: {CommandLine|contains: [wevtutil qe, Get-WinEvent, Get-EventLog, journalctl, log show --predicate, /var/log/auth.log]}
+  place: {CommandLine|contains: [ip-api.com, Get-WinSystemLocale, Get-Culture, chcp, Get-TimeZone, geoiplookup]}
+  vm: {CommandLine|contains: [Get-VM, virsh list, vim-cmd vmsvc/getallvms, VBoxManage list, esxcli vm process list]}
+  cloud: {CommandLine|contains: [Get-MgGroup, Get-AzureADGroup, az ad group list, aws iam list-groups, gcloud identity groups]}
+  mail: {CommandLine|contains: [Get-GlobalAddressList, Get-OfflineAddressBook, Get-Recipient, MailSniper]}
+  condition: 1 of them
+level: informational
+tags: [attack.discovery]
+ala: {family: process, entity: host, generate: false}
+---
+title: Burst of commands that explore the system
+id: ala-atk-discovery-burst
+description: Eight or more different discovery commands on one computer within ten minutes.
+correlation: {type: value_count, rules: [ala-atk-discovery-command], group-by: [host.name], timespan: 10m, condition: {gte: 8, field: process.command_line}}
+level: high
+tags: [attack.discovery, attack.t1082, attack.t1033, attack.t1016, attack.t1016.001, attack.t1016.002, attack.t1120, attack.t1652, attack.t1680, attack.t1654, attack.t1614, attack.t1673, attack.t1069.003, attack.t1087.003]
+---
+title: Address book of the mail system read
+id: ala-atk-address-book
+logsource: {category: ps_script, product: windows}
+detection:
+  sel: {ScriptBlockText|contains: [Get-GlobalAddressList, Invoke-UsernameHarvestGAL, Get-OfflineAddressBook]}
+  condition: sel
+level: medium
+tags: [attack.discovery, attack.t1087.003]
+---
+title: Script makes sure that only one copy of itself runs
+id: ala-atk-mutex
+logsource: {category: ps_script, product: windows}
+detection:
+  mutex: {ScriptBlockText|contains: [Threading.Mutex, CreateMutex, OpenMutex]}
+  run: {ScriptBlockText|contains: [IEX, Invoke-Expression, DownloadString, FromBase64String, VirtualAlloc, Reflection.Assembly]}
+  condition: mutex and run
+level: medium
+tags: [attack.stealth, attack.t1480.002]

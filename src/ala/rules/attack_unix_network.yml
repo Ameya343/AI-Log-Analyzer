@@ -1,0 +1,622 @@
+# ATT&CK techniques on Linux, macOS, containers, VMware ESXi and network devices that no other rule covers.
+title: Memory of a process read through /proc
+id: ala-atk-proc-memory
+logsource: {category: process_creation, product: linux}
+detection:
+  sel: {CommandLine|contains: [mimipenguin, mimipy, gcore, linux-procdump]}
+  mem: {CommandLine|re: '/proc/(\d+|\$\w+|\*)/(mem|maps|environ)'}
+  condition: sel or mem
+falsepositives: [Debugging by developers]
+level: medium
+tags: [attack.credential_access, attack.t1003.007]
+---
+title: Memory of another program changed with ptrace
+id: ala-atk-ptrace
+logsource: {product: linux, service: auditd}
+detection:
+  sel: {type: SYSCALL, syscall: [ptrace, '101'], a0: ['4', '5', '10', '4205']}
+  dbg: {exe|endswith: [/gdb, /strace, /ltrace, /lldb]}
+  condition: sel and not dbg
+level: high
+tags: [attack.stealth, attack.privilege_escalation, attack.t1055.008]
+---
+title: Raw network socket opened by an unusual program
+id: ala-atk-raw-socket
+description: Hidden backdoors read raw packets and wait for a secret one, without any open port.
+logsource: {product: linux, service: auditd}
+detection:
+  sel: {type: SYSCALL, syscall: [socket, '41'], a0: ['11', '17'], a1: ['3', '80003']}
+  ok: {exe|endswith: [/tcpdump, /dhclient, /dumpcap, /NetworkManager, /systemd-networkd, /wpa_supplicant, /dhcpcd, /suricata, /snort, /zeek, /lldpd, /arping]}
+  condition: sel and not ok
+level: high
+tags: [attack.stealth, attack.persistence, attack.command_and_control, attack.t1205, attack.t1205.002]
+---
+title: Port-knocking tool used
+id: ala-atk-port-knock
+logsource: {category: process_creation}
+detection:
+  img: {Image|endswith: [/knockd, /knock, /fwknopd, /fwknop]}
+  condition: img
+level: medium
+tags: [attack.stealth, attack.command_and_control, attack.t1205.001]
+---
+title: Program name that ends with a space
+id: ala-atk-space-after-name
+logsource: {category: process_creation}
+detection:
+  sel: {Image|re: '\.\w+ +$'}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.t1036.006]
+---
+title: Program pretends to be a kernel thread
+id: ala-atk-fake-kernel-thread
+logsource: {category: process_creation, product: linux}
+detection:
+  sel: {CommandLine|re: '^\[(kworker|kthreadd|ksoftirqd|migration|watchdog|rcu_\w+|kswapd|jbd2|scsi_\w+)[^\]]*\]'}
+  file: {Image|startswith: /}
+  condition: sel and file
+level: high
+tags: [attack.stealth, attack.t1036.011]
+---
+title: Program detached so that its origin is lost
+id: ala-atk-detached-process
+logsource: {category: process_creation, product: linux}
+detection:
+  how: {CommandLine|contains: ['nohup ', 'setsid ', disown, 'daemonize ']}
+  where: {CommandLine|contains: [/tmp/, /dev/shm/, /var/tmp/, 'curl ', 'wget ', /dev/tcp/]}
+  condition: how and where
+level: high
+tags: [attack.stealth, attack.t1036.009, attack.t1564.011]
+---
+title: Debug information removed from a program in a temporary folder
+id: ala-atk-stripped
+logsource: {category: process_creation, product: linux}
+detection:
+  sel: {Image|endswith: /strip, CommandLine|contains: [/tmp/, /dev/shm/, /var/tmp/]}
+  condition: sel
+level: medium
+tags: [attack.stealth, attack.t1027.008]
+---
+title: System start script changed
+id: ala-atk-rc-script
+logsource: {category: file_event}
+detection:
+  sel: {TargetFilename|contains: [/etc/rc.local, /etc/rc.d/, /etc/init.d/, /etc/rc.common, /etc/rc.local.d/]}
+  pkg: {Image|endswith: [/dpkg, /rpm, /yum, /dnf, /apt]}
+  condition: sel and not pkg
+level: medium
+tags: [attack.persistence, attack.privilege_escalation, attack.t1037, attack.t1037.004]
+---
+title: Start script written from the command line
+id: ala-atk-rc-script-cmd
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|re: '(>>?|tee( -a)?|cp .+|sed -i.*) ?/etc/(rc\.local|rc\.d/|init\.d/|rc\.local\.d/local\.sh)'}
+  condition: sel
+level: high
+tags: [attack.persistence, attack.privilege_escalation, attack.t1037.004]
+---
+title: macOS login hook or start-up item set
+id: ala-atk-login-hook
+logsource: {category: process_creation, product: macos}
+detection:
+  hook: {CommandLine|contains: [LoginHook, LogoutHook]}
+  item: {CommandLine|contains: /Library/StartupItems/}
+  condition: hook or item
+level: high
+tags: [attack.persistence, attack.privilege_escalation, attack.t1037.002, attack.t1037.005]
+---
+title: systemd timer created
+id: ala-atk-systemd-timer
+logsource: {category: process_creation, product: linux}
+detection:
+  run: {CommandLine|contains: [systemd-run --on-, systemd-run --user --on-]}
+  unit: {CommandLine|re: '(>>?|tee|cp .+) ?\S*/systemd/\S*\.timer'}
+  enable: {CommandLine|re: 'systemctl .*(enable|start).*\.timer'}
+  condition: 1 of them
+level: medium
+tags: [attack.execution, attack.persistence, attack.privilege_escalation, attack.t1053.006]
+---
+title: Service of an unusual place started with systemctl
+id: ala-atk-systemctl
+logsource: {category: process_creation, product: linux}
+detection:
+  sel: {CommandLine|re: 'systemctl .*(start|enable|link).*(/tmp/|/dev/shm/|/var/tmp/|/home/)'}
+  condition: sel
+level: high
+tags: [attack.execution, attack.persistence, attack.t1569, attack.t1569.003, attack.t1543.002]
+---
+title: Shell command that waits for a signal (trap)
+id: ala-atk-trap
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|re: '\btrap\s+[''"].*(curl|wget|/tmp/|/dev/tcp/|nc |bash -i).*[''"]\s+(EXIT|DEBUG|ERR|SIG\w+|INT|\d)'}
+  condition: sel
+level: high
+tags: [attack.privilege_escalation, attack.persistence, attack.t1546.005]
+---
+title: Library added to a macOS program
+id: ala-atk-dylib-addition
+logsource: {category: process_creation, product: macos}
+detection:
+  tool: {CommandLine|contains: [insert_dylib, optool install, install_name_tool -change]}
+  env: {CommandLine|contains: ['DYLD_INSERT_LIBRARIES=', 'DYLD_LIBRARY_PATH=', 'DYLD_FRAMEWORK_PATH=']}
+  condition: tool or env
+level: high
+tags: [attack.persistence, attack.stealth, attack.t1546.006, attack.t1574.004, attack.t1574.006]
+---
+title: Installation package starts a download or shell
+id: ala-atk-installer-script
+logsource: {category: process_creation}
+detection:
+  parent: {ParentCommandLine|contains: [dpkg, .postinst, .preinst, rpm -, installd, /usr/sbin/installer, msiexec]}
+  child: {CommandLine|contains: ['curl ', 'wget ', /dev/tcp/, base64 -d, bash -i, 'osascript -e', DownloadString]}
+  condition: parent and child
+level: high
+tags: [attack.persistence, attack.privilege_escalation, attack.t1546.016]
+---
+title: Device rule that starts a program (udev)
+id: ala-atk-udev
+logsource: {category: process_creation, product: linux}
+detection:
+  sel: {CommandLine|contains: /etc/udev/rules.d/, CommandLine|re: '(>>?|tee|cp |mv )'}
+  condition: sel
+level: high
+tags: [attack.persistence, attack.privilege_escalation, attack.t1546.017]
+---
+title: Program set to start with the Linux desktop
+id: ala-atk-xdg-autostart
+logsource: {category: process_creation, product: linux}
+detection:
+  sel: {CommandLine|re: '(>>?|tee|cp |mv ).*(/etc/xdg/autostart/|\.config/autostart/)\S*\.desktop'}
+  condition: sel
+level: high
+tags: [attack.persistence, attack.privilege_escalation, attack.t1547.013]
+---
+title: Program added to the list of reopened macOS applications
+id: ala-atk-reopened-app
+logsource: {category: process_creation, product: macos}
+detection:
+  sel: {CommandLine|contains: com.apple.loginwindow, CommandLine|re: '(TALAppsToRelaunchAtLogin|ByHost)'}
+  condition: sel
+level: high
+tags: [attack.persistence, attack.privilege_escalation, attack.t1547.007]
+---
+title: macOS program asks for administrator rights the old way
+id: ala-atk-authtrampoline
+logsource: {category: process_creation, product: macos}
+detection:
+  sel: {ParentImage|endswith: /security_authtrampoline}
+  osa: {CommandLine|contains: with administrator privileges}
+  condition: sel or osa
+level: medium
+tags: [attack.privilege_escalation, attack.t1548.004]
+---
+title: macOS privacy permissions changed
+id: ala-atk-tcc
+logsource: {category: process_creation, product: macos}
+detection:
+  reset: {CommandLine|contains: tccutil}
+  db: {CommandLine|contains|all: [sqlite3, TCC.db]}
+  condition: reset or db
+level: high
+tags: [attack.privilege_escalation, attack.t1548.006]
+---
+title: macOS check of downloaded programs bypassed
+id: ala-atk-gatekeeper
+logsource: {category: process_creation, product: macos}
+detection:
+  attr: {CommandLine|contains|all: [xattr, com.apple.quarantine], CommandLine|contains: [' -d', ' -r', ' -c']}
+  disabled: {CommandLine|contains: [spctl --master-disable, spctl --global-disable]}
+  condition: attr or disabled
+level: high
+tags: [attack.defense_impairment, attack.t1553.001]
+---
+title: Password memory of macOS read
+id: ala-atk-securityd
+logsource: {category: process_creation}
+detection:
+  mac: {CommandLine|contains: [keychaindump, vmmap securityd, lldb -n securityd]}
+  linux: {CommandLine|contains: [gnome-keyring-daemon], CommandLine|re: '(gcore|gdb -p|/proc/)'}
+  condition: mac or linux
+level: high
+tags: [attack.credential_access, attack.t1555.002]
+---
+title: Login module of Linux replaced (PAM)
+id: ala-atk-pam
+logsource: {category: process_creation, product: linux}
+detection:
+  sel: {CommandLine|re: '(>>?|tee|cp |mv |install |sed -i).*(/etc/pam\.d/|/security/pam_\w+\.so)'}
+  condition: sel
+level: high
+tags: [attack.defense_impairment, attack.persistence, attack.credential_access, attack.t1556.003]
+---
+title: Kerberos ticket file copied or reused
+id: ala-atk-ccache
+logsource: {category: process_creation}
+detection:
+  env: {CommandLine|contains: ['KRB5CCNAME=']}
+  file: {CommandLine|contains: krb5cc_, CommandLine|re: '\b(cp|scp|cat|base64|curl|tar)\b'}
+  condition: env or file
+level: medium
+tags: [attack.credential_access, attack.t1558.005]
+---
+title: SSH session of another user taken over
+id: ala-atk-ssh-hijack
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|re: 'SSH_AUTH_SOCK=\S*/(ssh-|agent)'}
+  condition: sel
+level: high
+tags: [attack.lateral_movement, attack.t1563, attack.t1563.001]
+---
+title: Process hidden with a bind mount
+id: ala-atk-bind-mount
+logsource: {category: process_creation, product: linux}
+detection:
+  sel: {CommandLine|re: 'mount\s+.*(--bind|-o\s*bind).*\s/proc/\d+'}
+  condition: sel
+level: critical
+tags: [attack.stealth, attack.t1564.013]
+---
+title: Data hidden in file attributes or a resource fork
+id: ala-atk-hidden-attributes
+logsource: {category: process_creation}
+detection:
+  attr: {CommandLine|contains: ['setfattr ', 'xattr -w ']}
+  fork: {CommandLine|contains: [..namedfork/rsrc, /rsrc]}
+  read: {CommandLine|contains|all: [getfattr, --only-values]}
+  condition: 1 of them
+level: medium
+tags: [attack.stealth, attack.t1564.009, attack.t1564.014]
+---
+title: macOS settings file changed from the command line
+id: ala-atk-plist
+logsource: {category: process_creation, product: macos}
+detection:
+  sel: {CommandLine|contains: [plutil -replace, plutil -insert, 'PlistBuddy -c Set', 'PlistBuddy -c Add', LSUIElement, LSEnvironment]}
+  condition: sel
+level: medium
+tags: [attack.defense_impairment, attack.t1647]
+---
+title: Other malware removed from the computer
+id: ala-atk-exclusive-control
+description: Miners and botnets remove rivals, or patch the hole they came through, to keep a computer for themselves.
+logsource: {category: process_creation, product: linux}
+detection:
+  kill: {CommandLine|contains: ['pkill ', 'killall ', 'kill -9', 'rm -rf']}
+  rival: {CommandLine|contains: [kinsing, xmrig, kdevtmpfsi, cryptonight, minerd, masscan, watchbog, sysrv, kthreaddi]}
+  condition: kill and rival
+level: high
+tags: [attack.persistence, attack.t1668]
+---
+title: Keystrokes typed by a program on Linux or macOS
+id: ala-atk-input-injection-unix
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [xdotool type, xdotool key, ydotool type, wtype]}
+  mac: {CommandLine|contains|all: [osascript, keystroke]}
+  condition: sel or mac
+level: medium
+tags: [attack.execution, attack.t1674]
+---
+title: Container image built directly on a host
+id: ala-atk-image-build
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: ['docker build', 'podman build', 'buildah bud', 'nerdctl build']}
+  ci: {ParentCommandLine|contains: [gitlab-runner, jenkins, buildkite, Runner.Worker]}
+  condition: sel and not ci
+falsepositives: [Computers of developers]
+level: low
+tags: [attack.stealth, attack.t1612]
+---
+title: Container started with an attack tool or miner
+id: ala-atk-malicious-image
+logsource: {category: process_creation}
+detection:
+  run: {CommandLine|contains: [docker run, podman run, kubectl run, nerdctl run, docker pull]}
+  bad: {CommandLine|contains: [xmrig, kinsing, monero, masscan, kalilinux, metasploit, cobaltstrike]}
+  condition: run and bad
+level: high
+tags: [attack.execution, attack.t1204.003, attack.t1610]
+---
+title: Escape from a container to its host
+id: ala-atk-container-escape
+logsource: {category: process_creation, product: linux}
+detection:
+  ns: {CommandLine|contains: ['nsenter -t 1', 'nsenter --target 1', --mount=/proc/1/ns]}
+  cg: {CommandLine|contains: [release_agent, notify_on_release]}
+  sock: {CommandLine|contains: [/var/run/docker.sock, /run/containerd/containerd.sock], CommandLine|re: '(curl|docker -H|ctr -a)'}
+  priv: {CommandLine|contains|all: [docker run, --privileged]}
+  condition: 1 of them
+level: high
+tags: [attack.privilege_escalation, attack.t1611]
+---
+title: Command run in a container from a shell
+id: ala-atk-container-cli
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|re: '\b(docker|podman|kubectl|crictl|nerdctl)\s(.*\s)?exec\s.*\s(/bin/)?(ba)?sh(\s|$)'}
+  condition: sel
+falsepositives: [Work of administrators]
+level: low
+tags: [attack.execution, attack.t1059.013, attack.t1609]
+---
+title: Cloud metadata service asked for credentials
+id: ala-atk-metadata-service
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [169.254.169.254, metadata.google.internal, 100.100.100.200, 169.254.170.2]}
+  what: {CommandLine|contains: [security-credentials, service-accounts, identity/oauth2/token, /token, iam/, credentials, user-data]}
+  condition: sel and what
+level: high
+tags: [attack.credential_access, attack.t1552.005]
+---
+title: Web request tries to reach the cloud metadata service
+id: ala-atk-metadata-ssrf
+logsource: {category: webserver}
+detection:
+  sel: {cs-uri-query|contains: [169.254.169.254, metadata.google.internal, 100.100.100.200, 'http%3A%2F%2F169.254', 0xa9fea9fe, '2852039166']}
+  condition: sel
+level: high
+tags: [attack.credential_access, attack.initial_access, attack.t1552.005, attack.t1190]
+---
+title: Database copied from the command line
+id: ala-atk-database-dump
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [mysqldump, pg_dumpall, 'pg_dump ', mongodump, 'redis-cli --rdb', 'expdp ']}
+  bcp: {CommandLine|re: '(?i)\bbcp(\.exe)?\b.*\s(out|queryout)\s'}
+  job: {ParentCommandLine|contains: [cron, backup]}
+  condition: (sel or bcp) and not job
+level: medium
+tags: [attack.collection, attack.t1213, attack.t1213.006]
+---
+title: Mass read of a wiki or customer database through the web
+id: ala-atk-repository-export
+logsource: {category: webserver}
+detection:
+  wiki: {cs-uri-query|contains: [/spaces/doexportspace.action, /pages/doexportpage.action, '/exportword?pageId=', '/rest/api/content/search?cql=', /spaces/exportspacexml.action]}
+  crm: {cs-uri-query|re: '/services/data/v[\d.]+/(jobs/query|query/?\?q=SELECT)'}
+  condition: wiki or crm
+level: medium
+tags: [attack.collection, attack.t1213, attack.t1213.001, attack.t1213.004]
+---
+title: Customer database queried in bulk
+id: ala-atk-crm-bulk
+logsource: {category: proxy}
+detection:
+  host: {cs-host|endswith: [.salesforce.com, .force.com, .dynamics.com, api.hubapi.com, .zendesk.com]}
+  path: {c-uri|contains: [/jobs/query, /services/async/, /incremental/, /crm/v3/exports]}
+  condition: host and path
+level: medium
+tags: [attack.collection, attack.t1213.004]
+---
+title: Front page of a web server overwritten
+id: ala-atk-defacement
+logsource: {category: file_event}
+detection:
+  sel: {TargetFilename|re: '(?i)(inetpub[\\/]wwwroot|/var/www|/usr/share/nginx/html|/srv/www)([\\/][\w.-]+)?[\\/](index|default|home)\.(html?|php|aspx?|jsp)$'}
+  deploy: {Image|endswith: [/git, /rsync, '\msdeploy.exe', /dpkg, /rpm]}
+  condition: sel and not deploy
+falsepositives: [Work on the web site]
+level: medium
+tags: [attack.impact, attack.t1491, attack.t1491.002]
+---
+title: Web server overloaded
+id: ala-atk-web-overloaded
+logsource: {category: webserver}
+detection:
+  sel: {sc-status: [502, 503, 504]}
+  condition: sel
+level: informational
+tags: [attack.impact]
+ala: {entity: host, generate: false}
+---
+title: Flood of failed answers from a web server
+id: ala-atk-web-flood
+correlation: {type: event_count, rules: [ala-atk-web-overloaded], group-by: [url.domain], timespan: 2m, condition: {gte: 300}}
+level: high
+tags: [attack.impact, attack.t1499.002, attack.t1499.003, attack.t1498.001]
+---
+title: DNS question used to amplify an attack
+id: ala-atk-dns-any
+logsource: {category: dns}
+detection:
+  sel: {dns.question.type: [ANY, '*', '255']}
+  condition: sel
+level: informational
+tags: [attack.impact]
+ala: {entity: ip, family: network, generate: false}
+---
+title: Many amplification-type DNS questions for one address
+id: ala-atk-dns-amplification
+correlation: {type: event_count, rules: [ala-atk-dns-any], group-by: [source.ip], timespan: 1m, condition: {gte: 100}}
+level: high
+tags: [attack.impact, attack.t1498.002]
+---
+title: Answer of a DNS name with a very short life
+id: ala-atk-dns-short-ttl
+logsource: {product: zeek, service: dns}
+detection:
+  sel: {rcode_name: NOERROR, TTLs|lt: 120, qtype_name: [A, AAAA]}
+  big: {dns.question.registered_domain|endswith: [akamai.net, akadns.net, cloudfront.net, amazonaws.com, windows.net, azure.com, trafficmanager.net, google.com, fastly.net, microsoft.com, cloudflare.net]}
+  condition: sel and not big
+level: informational
+tags: [attack.command_and_control]
+ala: {entity: domain, family: dns_domain, generate: false}
+---
+title: DNS name that changes its address all the time (fast flux)
+id: ala-atk-fast-flux
+correlation: {type: value_count, rules: [ala-atk-dns-short-ttl], group-by: [dns.question.registered_domain], timespan: 1h, condition: {gte: 15, field: dns.answers}}
+level: medium
+tags: [attack.command_and_control, attack.t1568.001]
+---
+title: Protocol on a port where it does not belong
+id: ala-atk-protocol-mismatch
+logsource: {product: zeek, service: conn}
+detection:
+  tls: {id.resp_p: 443, service: [ssh, ftp, smtp, irc, rdp, socks]}
+  dns: {id.resp_p: 53, service: [ssl, http, ssh, socks]}
+  web: {id.resp_p: 80, service: [ssh, irc, rdp, socks]}
+  condition: 1 of them
+level: medium
+tags: [attack.command_and_control, attack.t1001.003, attack.t1571, attack.t1573]
+---
+title: Service that solves CAPTCHAs used from the network
+id: ala-atk-captcha-solver
+logsource: {category: proxy}
+detection:
+  sel: {cs-host|endswith: [2captcha.com, anti-captcha.com, capsolver.com, capmonster.cloud, deathbycaptcha.com, nopecha.com]}
+  condition: sel
+level: medium
+tags: [attack.stealth, attack.t1696, attack.t1696.001]
+---
+title: Large upload to a public AI service
+id: ala-atk-ai-upload
+logsource: {category: proxy}
+detection:
+  host: {cs-host|endswith: [chatgpt.com, api.openai.com, claude.ai, api.anthropic.com, gemini.google.com, generativelanguage.googleapis.com, copilot.microsoft.com, chat.deepseek.com, api.deepseek.com, perplexity.ai]}
+  big: {cs-method: [POST, PUT], http.request.bytes|gte: 5000000}
+  condition: host and big
+falsepositives: [Permitted use of AI services]
+level: medium
+tags: [attack.exfiltration, attack.t1700, attack.t1567]
+---
+title: Web request with instructions for an AI model
+id: ala-atk-prompt-injection-web
+logsource: {category: webserver}
+detection:
+  sel: {cs-uri-query|re: '(?i)(ignore|disregard|forget)(\s|\+|%20)+(all(\s|\+|%20)+)?(previous|prior|above|earlier)(\s|\+|%20)+(instructions|prompts|rules)'}
+  role: {cs-uri-query|re: '(?i)(you(\s|\+|%20)+are(\s|\+|%20)+now(\s|\+|%20)+(DAN|in(\s|\+|%20)+developer(\s|\+|%20)+mode)|reveal(\s|\+|%20)+your(\s|\+|%20)+system(\s|\+|%20)+prompt)'}
+  condition: sel or role
+level: medium
+tags: [attack.execution, attack.t1699]
+---
+title: Virtual machines on an ESXi host stopped by force
+id: ala-atk-esxi-kill
+description: Ransomware stops all virtual machines so that it can encrypt their disks.
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [esxcli vm process kill, vim-cmd vmsvc/power.off, vim-cmd vmsvc/snapshot.removeall, 'esxcli --formatter=csv --format-param=fields=="WorldID']}
+  condition: sel
+level: critical
+tags: [attack.execution, attack.impact, attack.t1675, attack.t1489, attack.t1490]
+---
+title: Software package installed on an ESXi host without check
+id: ala-atk-esxi-vib
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains|all: [esxcli, software vib install]}
+  force: {CommandLine|contains: [--force, --no-sig-check, ' -f', CommunitySupported]}
+  level: {CommandLine|contains|all: [esxcli, software acceptance set, CommunitySupported]}
+  condition: (sel and force) or level
+level: high
+tags: [attack.persistence, attack.t1505.006]
+---
+title: Protection of an ESXi host switched off
+id: ala-atk-esxi-defense
+logsource: {category: process_creation}
+detection:
+  sel: {CommandLine|contains: [esxcli network firewall set --enabled false, esxcli system syslog config set, vim-cmd hostsvc/enable_ssh, esxcli system settings advanced set -o /User/execInstalledOnly -i 0]}
+  condition: sel
+level: high
+tags: [attack.defense_impairment, attack.t1685, attack.t1686]
+---
+title: Command entered on a network device
+id: ala-atk-netdev-command
+logsource: {category: network_device_command}
+detection:
+  sel: {CommandLine|contains: ' '}
+  condition: sel
+level: informational
+tags: [attack.execution, attack.t1059.008]
+ala: {entity: host}
+---
+title: Encryption of a network device weakened
+id: ala-atk-netdev-weak-crypto
+logsource: {category: network_device_command}
+detection:
+  sel: {CommandLine|contains: [crypto key zeroize, encryption des, 'modulus 512', 'modulus 768', no crypto engine, crypto engine software, no crypto ipsec, ip ssh version 1, hash md5]}
+  condition: sel
+level: high
+tags: [attack.defense_impairment, attack.t1600, attack.t1600.001, attack.t1600.002]
+---
+title: Operating system of a network device replaced
+id: ala-atk-netdev-image
+logsource: {category: network_device_command}
+detection:
+  image: {CommandLine|contains: [boot system, archive download-sw, software install, install add file, request platform software]}
+  copy: {CommandLine|re: '(?i)copy\s+(t?ftp|scp|https?|sftp|rcp):\S*\s+\S*(flash|bootflash|disk\d|slot\d|nvram):'}
+  condition: image or copy
+falsepositives: [Planned update]
+level: high
+tags: [attack.defense_impairment, attack.t1601, attack.t1601.001, attack.t1601.002]
+---
+title: Start program of a network device changed
+id: ala-atk-netdev-boot
+logsource: {category: network_device_command}
+detection:
+  sel: {CommandLine|contains: [upgrade rom-monitor, 'boot system tftp', boot network, 'boot host tftp', service config, config-register]}
+  condition: sel
+level: high
+tags: [attack.stealth, attack.persistence, attack.t1542.004, attack.t1542.005]
+---
+title: Configuration of a network device copied off the device
+id: ala-atk-netdev-config-dump
+logsource: {category: network_device_command}
+detection:
+  copy: {CommandLine|re: '(?i)copy\s+(running|startup)-config\s+\S*(t?ftp|scp|https?|sftp|rcp):'}
+  show: {CommandLine|contains: ['more system:running-config', 'show tech-support | redirect']}
+  condition: copy or show
+level: medium
+tags: [attack.collection, attack.t1602, attack.t1602.002]
+---
+title: SNMP access to a network device opened
+id: ala-atk-netdev-snmp
+logsource: {category: network_device_command}
+detection:
+  sel: {CommandLine|contains: snmp-server community}
+  removed: {CommandLine|startswith: 'no '}
+  condition: sel and not removed
+level: medium
+tags: [attack.collection, attack.t1602.001]
+---
+title: Filter or address translation of a network device changed
+id: ala-atk-netdev-bridging
+logsource: {category: network_device_command}
+detection:
+  sel: {CommandLine|contains: [ip nat inside source static, no access-list, no ip access-group, no ip access-list, permit ip any any, no zone-member]}
+  condition: sel
+level: high
+tags: [attack.defense_impairment, attack.t1599, attack.t1599.001]
+---
+title: Network device copies or tunnels traffic
+id: ala-atk-netdev-mirror
+logsource: {category: network_device_command}
+detection:
+  sel: {CommandLine|contains: [monitor session, 'monitor capture', tunnel destination, erspan-source, ip http tee]}
+  removed: {CommandLine|startswith: 'no '}
+  condition: sel and not removed
+level: high
+tags: [attack.exfiltration, attack.t1020.001, attack.t1040]
+---
+title: Logging of a network device switched off
+id: ala-atk-netdev-logging
+logsource: {category: network_device_command}
+detection:
+  sel: {CommandLine|contains: [no logging, no archive, no aaa accounting, clear logging, 'no snmp-server enable traps']}
+  condition: sel
+level: high
+tags: [attack.defense_impairment, attack.t1685, attack.t1070.007]
+---
+title: Unknown wireless access point with a company name
+id: ala-atk-evil-twin
+logsource: {product: cisco}
+detection:
+  sel: {message|contains: [ROGUE_AP, 'Rogue AP', AP_IMPERSONATION, 'impersonation of AP', EVIL_TWIN, HONEYPOT_AP]}
+  condition: sel
+level: medium
+tags: [attack.credential_access, attack.collection, attack.t1557.004]

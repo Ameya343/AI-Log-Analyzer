@@ -1,0 +1,16 @@
+# ALA coloring rules for Wireshark. Import: View > Coloring Rules > Import..., then move them to the top.
+# Format: @name@display filter@[background r,g,b][foreground r,g,b]  (16-bit channels, first match wins)
+# Red: credential exposure or spoofing. Orange: attack technique on the wire. Yellow: reconnaissance or
+# lateral movement attempts. Peach: suspicious DNS / TLS. Grey: name-poisoning attack surface.
+# Per-incident rules (attacker and victim addresses by severity) come from ALA:
+#   GET /api/v1/incidents/<id>/wireshark  ->  coloring_rules, display_filter
+@ALA cleartext credentials@ftp.request.command == "PASS" || pop.request.command == "PASS" || http.authbasic || ldap.simple || telnet@[65535,0,0][65535,65535,65535]
+@ALA ARP spoofing@arp.duplicate-address-detected || arp.duplicate-address-frame@[65535,0,0][65535,65535,65535]
+@ALA Kerberos RC4 service ticket (Kerberoasting)@kerberos.msg_type == 13 && kerberos.etype == 23@[65535,32896,0][0,0,0]
+@ALA ICMP redirect@icmp.type == 5@[65535,32896,0][0,0,0]
+@ALA SYN scan probe@tcp.flags.syn == 1 && tcp.flags.ack == 0 && tcp.window_size_value <= 1024@[65535,65535,0][0,0,0]
+@ALA admin protocol connection@tcp.flags.syn == 1 && tcp.flags.ack == 0 && tcp.dstport in {22, 135, 139, 445, 3389, 5985, 5986}@[65535,65535,0][0,0,0]
+@ALA DNS NXDOMAIN@dns.flags.rcode == 3@[65535,59110,39321][0,0,0]
+@ALA long DNS name (possible tunnelling)@dns.qry.name.len > 60@[65535,59110,39321][0,0,0]
+@ALA TLS client hello without SNI@tls.handshake.type == 1 && !tls.handshake.extensions_server_name@[65535,59110,39321][0,0,0]
+@ALA LLMNR / NBNS (poisoning surface)@llmnr || nbns@[51400,51400,51400][0,0,0]

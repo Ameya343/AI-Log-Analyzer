@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Log Analyzer</title>
+  <link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/ui/styles.css">
+  <script src="/ui/theme.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2.5 4 5.8v5.7c0 4.8 3.3 8.6 8 10 4.7-1.4 8-5.2 8-10V5.8z"/><path d="M7.5 12.5h2.3l1.6-4 2.2 7 1.5-3h1.6"/></symbol>
+    <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="9" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5"/></symbol>
+    <symbol id="i-incident" viewBox="0 0 24 24"><path d="M12 3.2 2.8 19.5h18.4z"/><path d="M12 10v4.4M12 17v.1"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v11H11l-4.5 3.7v-3.7H4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+    <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="11" cy="18" r="2.5"/><path d="M8.4 6.9l7.1.8M7 8.8l3 6.9M16.7 10.2l-4.3 5.8"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 9.5-4.9M18 10.5v6l1.5 2h-12M10 21h4M4 4l16 16"/></symbol>
+    <symbol id="i-pattern" viewBox="0 0 24 24"><path d="M8.5 7 4 12l4.5 5M15.5 7l4.5 5-4.5 5M13.3 5l-2.6 14"/></symbol>
+    <symbol id="i-rules" viewBox="0 0 24 24"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11M3.500 6.500l1.300 1.300 2.200-2.600M3.500 12l1.300 1.300 2.200-2.600M3.500 17.500l1.300 1.300 2.200-2.600"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M10 3.5v3M14 3.5v3M10 17.5v3M14 17.5v3M3.5 10h3M3.5 14h3M17.5 10h3M17.5 14h3"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.5V8M15 3.5V8M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5v4"/></symbol>
+    <symbol id="i-panels" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.500 9h17M7.500 16.500v-3M12 16.500v-5M16.500 16.500v-2"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12.5h4l2.5-7 4.5 13 2.5-6H21"/></symbol>
+    <symbol id="i-check-list" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 3.5h6v2.5H9zM8.5 13l2.3 2.3 4.5-4.8"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4.5v4h4M12 8v4.5l3 1.8"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 19.5c.4-3.4 3-5.3 6.2-5.3s5.800 1.900 6.200 5.300M15.500 5.300a3.500 3.500 0 0 1 0 6.400M18 14.800c1.900.8 3 2.400 3.200 4.700"/></symbol>
+    <symbol id="i-role" viewBox="0 0 24 24"><path d="M12 2.800 4.500 5.800v5.300c0 4.600 3.100 8.200 7.500 9.600 4.400-1.400 7.500-5 7.500-9.600V5.800z"/><circle cx="12" cy="10" r="2.200"/><path d="M8.500 16c.5-1.800 1.800-2.700 3.500-2.700s3 .9 3.500 2.700"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.500" r="4"/><path d="M11 12.600 19.500 4M16 7.500l2.800 2.800M13.700 9.800l1.800 1.800"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.500" r="3.800"/><path d="M4.800 20c.5-3.900 3.500-6 7.200-6s6.700 2.100 7.200 6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="12" rx="2"/><path d="M9 20.500h6M12 16.500v4"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18 12H9.500"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11" height="11" rx="2"/><path d="M15.500 8.500v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6.500 9.500 12 15l5.500-5.500"/></symbol>
+    <symbol id="i-empty" viewBox="0 0 24 24"><path d="M4 13.500 6.500 5h11l2.500 8.500V19H4zM4 13.500h4.500l1.200 2.500h4.600l1.200-2.500H20"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7.5l8 6 8-6"/></symbol>
+  </svg>
+
+  <aside id="sidebar" class="hidden" aria-label="Main navigation">
+    <a class="brand" href="#/overview"><svg class="ico"><use href="#i-logo"/></svg><span><b>ALA</b><small>AI Log Analyzer</small></span></a>
+    <nav id="nav">
+      <a href="#/overview" data-view="overview" data-perm="incidents:read"><svg class="ico"><use href="#i-overview"/></svg>Overview</a>
+      <a href="#/orchestrator" data-view="orchestrator" data-perm="assistant:use"><svg class="ico"><use href="#i-chat"/></svg>Orchestrator</a>
+      <div class="navgroup"><h2>Monitor</h2>
+        <a href="#/incidents" data-view="incidents" data-perm="incidents:read"><svg class="ico"><use href="#i-incident"/></svg>Incidents</a>
+        <a href="#/detections" data-view="detections" data-perm="alerts:read"><svg class="ico"><use href="#i-bell"/></svg>Detections</a>
+        <a href="#/graph" data-view="graph" data-perm="graph:read"><svg class="ico"><use href="#i-graph"/></svg>Graph</a>
+        <a href="#/suppressions" data-view="suppressions" data-perm="alerts:read"><svg class="ico"><use href="#i-mute"/></svg>Suppressions</a></div>
+      <div class="navgroup"><h2>Detect</h2>
+        <a href="#/patterns" data-view="patterns" data-perm="rules:read"><svg class="ico"><use href="#i-pattern"/></svg>Attack patterns</a>
+        <a href="#/rules" data-view="rules" data-perm="rules:read"><svg class="ico"><use href="#i-rules"/></svg>Detection rules</a>
+        <a href="#/attack" data-view="attack" data-perm="attack:read"><svg class="ico"><use href="#i-target"/></svg>ATT&amp;CK coverage</a>
+        <a href="#/llm" data-view="llm" data-perm="llm:use"><svg class="ico"><use href="#i-cpu"/></svg>AI models</a></div>
+      <div class="navgroup"><h2>Connect</h2>
+        <a href="#/integrations" data-view="integrations" data-perm="connectors:read"><svg class="ico"><use href="#i-plug"/></svg>Integrations</a>
+        <a href="#/siem" data-view="siem" data-perm="siem:deploy"><svg class="ico"><use href="#i-panels"/></svg>SIEM dashboards</a>
+        <a href="#/health" data-view="health" data-perm="health:read"><svg class="ico"><use href="#i-pulse"/></svg>Log sources</a></div>
+      <div class="navgroup"><h2>Govern</h2>
+        <a href="#/compliance" data-view="compliance" data-perm="compliance:read"><svg class="ico"><use href="#i-check-list"/></svg>Compliance</a>
+        <a href="#/changes" data-view="changes" data-perm="changes:read"><svg class="ico"><use href="#i-history"/></svg>Change history</a></div>
+      <div class="navgroup"><h2>Administration</h2>
+        <a href="#/users" data-view="users" data-perm="users:read"><svg class="ico"><use href="#i-users"/></svg>Users</a>
+        <a href="#/roles" data-view="roles" data-perm="users:read"><svg class="ico"><use href="#i-role"/></svg>Roles</a>
+        <a href="#/tokens" data-view="tokens" data-perm="users:write"><svg class="ico"><use href="#i-key"/></svg>API tokens</a>
+        <a href="#/notifications" data-view="notifications" data-perm="settings:write"><svg class="ico"><use href="#i-mail"/></svg>Notifications</a></div>
+    </nav>
+  </aside>
+  <div id="shade" class="hidden"></div>
+
+  <div id="page">
+    <header id="topbar" class="hidden">
+      <button id="menu" class="icon" type="button" aria-label="Open the menu" aria-expanded="false" aria-controls="sidebar"><svg class="ico"><use href="#i-menu"/></svg></button>
+      <h1 id="title"></h1>
+      <button id="theme" class="icon" type="button"><svg class="ico"><use href="#i-auto"/></svg></button>
+      <button id="notif-btn" class="icon" type="button" aria-label="Alerts" aria-haspopup="true" aria-expanded="false" aria-controls="notif-panel"><svg class="ico"><use href="#i-bell"/></svg><span id="notif-badge" class="badge hidden" aria-hidden="true">0</span></button>
+      <details id="usermenu" class="menu">
+        <summary><span class="avatar" id="avatar" aria-hidden="true"></span><span class="who"><b id="whoami"></b><small id="whatami"></small></span><svg class="ico"><use href="#i-down"/></svg></summary>
+        <div class="menu-body">
+          <a href="#/account"><svg class="ico"><use href="#i-user"/></svg>My account</a>
+          <button id="logout" type="button"><svg class="ico"><use href="#i-out"/></svg>Sign out</button>
+        </div>
+      </details>
+      <div id="notif-panel" class="notif-panel hidden" role="dialog" aria-label="Recent alerts">
+        <div class="notif-head"><b>Alerts</b><button id="notif-clear" class="linkish" type="button">Mark all read</button></div>
+        <div id="notif-list" class="notif-list"></div>
+        <a class="notif-foot" href="#/detections">View all detections</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <div id="gate" class="hidden">
+        <div class="gate-brand"><svg class="ico"><use href="#i-logo"/></svg><div><b>AI Log Analyzer</b><small>Security monitoring for your organisation</small></div></div>
+
+        <section id="login" class="card hidden">
+          <h1 id="login-title">Sign in</h1>
+          <div class="tabs" id="login-tabs" role="tablist" aria-label="Account">
+            <button type="button" id="tab-signin" role="tab" aria-selected="true" aria-controls="login-form">Sign in</button>
+            <button type="button" id="tab-signup" role="tab" aria-selected="false" aria-controls="signup-form">Create account</button>
+          </div>
+          <form id="login-form" aria-labelledby="login-title">
+            <label class="org hidden">Organisation <input name="tenant" autocomplete="organization" placeholder="default"></label>
+            <label>Username <input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+            <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+            <label class="check"><input type="checkbox" class="show-pw"> Show password</label>
+            <label>One-time code <span class="muted small">(only if you use two-factor sign-in)</span>
+              <input name="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+            <button type="submit" class="wide">Sign in</button>
+            <p id="login-error" class="error" role="alert"></p>
+            <p id="login-help" class="small muted">No account yet, or locked out? An administrator of your organisation creates and resets accounts.</p>
+          </form>
+          <form id="signup-form" class="hidden" aria-labelledby="tab-signup" novalidate>
+            <p id="signup-intro" class="small muted"></p>
+            <label id="setup-row" class="hidden">Setup code
+              <input name="setup_code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></label>
+            <label class="org hidden">Organisation <input name="tenant" autocomplete="organization" placeholder="default"></label>
+            <label>Username <input name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+            <label>E-mail <input name="email" type="email" required maxlength="320" autocomplete="email"></label>
+            <label>Password <input name="password" type="password" required autocomplete="new-password" aria-describedby="pw-rules"></label>
+            <ul id="pw-rules" class="small rules" aria-live="polite"></ul>
+            <p class="small muted">Use a few unrelated words: common words, keyboard rows and years are easy to guess.</p>
+            <label>Repeat password <input name="repeat" type="password" required autocomplete="new-password"></label>
+            <label class="check"><input type="checkbox" class="show-pw"> Show password</label>
+            <button type="submit" class="wide">Create account</button>
+            <p id="signup-error" class="error" role="alert"></p>
+          </form>
+          <p id="signup-done" class="notice hidden" role="status"></p>
+        </section>
+
+        <section id="newpw" class="card hidden">
+          <h1>Choose your own password</h1>
+          <p>You signed in with a temporary password. Replace it with one that only you know.</p>
+          <form id="newpw-form" novalidate>
+            <label id="newpw-current">Temporary password <input name="current" type="password" autocomplete="current-password"></label>
+            <label>New password <input name="password" type="password" required autocomplete="new-password" aria-describedby="newpw-rules"></label>
+            <ul id="newpw-rules" class="small rules" aria-live="polite"></ul>
+            <p class="small muted">Use a few unrelated words: common words, keyboard rows and years are easy to guess.</p>
+            <label>Repeat password <input name="repeat" type="password" required autocomplete="new-password"></label>
+            <label class="check"><input type="checkbox" class="show-pw"> Show password</label>
+            <button type="submit" class="wide">Save password</button>
+            <p id="newpw-error" class="error" role="alert"></p>
+          </form>
+        </section>
+
+        <section id="mfa" class="card hidden">
+          <h1>Set up two-factor sign-in</h1>
+          <p id="mfa-why">Your role requires a one-time code at every sign-in.</p>
+          <ol class="steps">
+            <li>Open <b>Google Authenticator</b> (or another authenticator app) on your phone.</li>
+            <li>Tap <b>+</b>, then <b>Scan a QR code</b>, and point the camera at this code:
+              <img id="mfa-qr" class="qr" alt="QR code for your authenticator app" width="220" height="220">
+              <details class="small"><summary>Can't scan it?</summary>
+                <p>In the app, tap <b>+</b>, then <b>Enter a setup key</b>. Choose <b>Time based</b> and enter this key:</p>
+                <p><code id="mfa-secret"></code></p>
+                <p><a id="mfa-link">Open in the authenticator app on this device</a></p>
+              </details></li>
+            <li>Enter the 6-digit code that the app shows:</li>
+          </ol>
+          <form id="mfa-form"><label class="sr" for="mfa-code">6-digit code</label>
+            <input id="mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="123 456">
+            <button type="submit" class="wide">Verify</button></form>
+          <p id="mfa-error" class="error" role="alert"></p>
+          <p class="small muted">The QR code is your secret key: don't share or photograph it. If you reload this page, a new
+            code replaces it and you need to scan again.</p>
+          <button id="mfa-later" type="button" class="ghost wide hidden">Not now</button>
+        </section>
+        <p id="gate-foot" class="small muted">Your username, e-mail and password hash are stored encrypted with keys protected by
+          post-quantum cryptography (ML-KEM-1024). The password itself is never stored. <button id="gate-out" type="button" class="linkish hidden">Sign out</button></p>
+      </div>
+
+      <section id="view" class="hidden" tabindex="-1"></section>
+    </main>
+  </div>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <script src="/ui/graph.js"></script>
+  <script src="/ui/app.js"></script>
+  <script src="/ui/overview.js"></script>
+  <script src="/ui/console.js"></script>
+  <script src="/ui/content.js"></script>
+  <script src="/ui/siem.js"></script>
+  <script src="/ui/admin.js"></script>
+  <script src="/ui/notify.js"></script>
+</body>
+</html>

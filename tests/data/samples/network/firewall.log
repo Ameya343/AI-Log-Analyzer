@@ -1,0 +1,4 @@
+Nov 26 10:57:00 fw-01 kernel: [12345.678] IPTABLES-DROP: IN=eth0 OUT= MAC=00:11:22:33:44:55:66:77:88:99:aa:bb:08:00 SRC=203.0.113.77 DST=10.0.0.5 LEN=60 TOS=0x00 PREC=0x00 TTL=50 ID=54321 DF PROTO=TCP SPT=51515 DPT=3389 WINDOW=29200 RES=0x00 SYN URGP=0
+Nov 26 10:57:01 pfsense filterlog[33123]: 5,,,1000000103,em0,match,block,in,4,0x0,,64,12345,0,DF,6,tcp,60,203.0.113.78,10.0.0.6,51516,22,0,S,1234567,,64240,,mss;sackOK;TS;nop;wscale
+2026-11-26 10:57:02 DROP TCP 203.0.113.79 10.0.0.7 51517 445 52 S 123456 0 8192 - - - RECEIVE
+Nov 26 10:57:03 ngfw CEF:0|Palo Alto Networks|PAN-OS|11.1|THREAT|Command and Control Traffic|8|src=10.0.0.12 dst=198.51.100.23 spt=49800 dpt=443 proto=TCP act=reset-both suser=corp\\alice cat=spyware msg=Suspicious beacon to known C2

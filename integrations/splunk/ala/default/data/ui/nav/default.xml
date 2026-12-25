@@ -1,0 +1,7 @@
+<nav search_view="search" color="#1f6feb">
+  <view name="ala_overview" default="true" />
+  <view name="search" />
+  <collection label="Alerts and reports">
+    <saved source="unclassified" match="ALA" />
+  </collection>
+</nav>
